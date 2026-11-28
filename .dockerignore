@@ -1,0 +1,12 @@
+.git
+.venv
+venv
+storage
+.pytest_cache
+__pycache__
+*.py[cod]
+coordinator
+client_chaos
+rm_tools
+tests
+docs

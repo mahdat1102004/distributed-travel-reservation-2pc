@@ -1,0 +1,44 @@
+services:
+  airline:
+    build: .
+    command: ["python", "-m", "resource_managers.rm_server", "--name", "AIRLINE", "--port", "8001"]
+    environment:
+      BIND_HOST: 0.0.0.0
+      STORAGE_DIR: /data
+      COORD_URL: http://host.docker.internal:8000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8001:8001"
+    volumes:
+      - airline_data:/data
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,sys,urllib.request as u; sys.exit(0 if json.load(u.urlopen('http://localhost:8001/health'))['status']=='READY' else 1)"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  hotel:
+    build: .
+    command: ["python", "-m", "resource_managers.rm_server", "--name", "HOTEL", "--port", "8002"]
+    environment:
+      BIND_HOST: 0.0.0.0
+      STORAGE_DIR: /data
+      COORD_URL: http://host.docker.internal:8000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8002:8002"
+    volumes:
+      - hotel_data:/data
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,sys,urllib.request as u; sys.exit(0 if json.load(u.urlopen('http://localhost:8002/health'))['status']=='READY' else 1)"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  airline_data:
+  hotel_data:

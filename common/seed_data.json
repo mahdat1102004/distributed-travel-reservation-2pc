@@ -1,0 +1,26 @@
+{
+  "AIRLINE": {
+    "VN123": {
+      "name": "Flight SGN -> HAN",
+      "available": 10,
+      "price": 1500000
+    },
+    "VJ456": {
+      "name": "Last-seat contention flight",
+      "available": 1,
+      "price": 1200000
+    }
+  },
+  "HOTEL": {
+    "REX_101": {
+      "name": "Standard room",
+      "available": 5,
+      "price": 800000
+    },
+    "SOLD_OUT_999": {
+      "name": "Sold-out room",
+      "available": 0,
+      "price": 0
+    }
+  }
+}
