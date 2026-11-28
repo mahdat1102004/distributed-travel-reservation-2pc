@@ -88,7 +88,8 @@ distributed-travel-2pc/
 │   ├── rpc_client.py                (concurrent bookings with UUID idempotency tokens)
 │   ├── chaos_injector.py            (RM and Coordinator fault injection)
 │   ├── supervisor.py                (module: start/kill/restart/wait_ready + light CLI)
-│   └── demo_scenarios.py            (runs all 6 scenarios with automatic assertions)
+│   ├── demo_scenarios.py            (runs all 6 scenarios with automatic assertions)
+│   └── dashboard/index.html         (optional live monitor: health, locks, WAL, chaos buttons; see 8.1)
 ├── storage/                         (runtime files, git-ignored / file runtime, không commit)
 ├── tests/                           (standalone mock tests per module)
 └── docs/                            (design report, sample traces)
@@ -98,7 +99,7 @@ distributed-travel-2pc/
 |---|---|---|
 | Student 1 | Coordinator | `begin_transaction` / `end_transaction` / `abort_transaction`, 2PC coordinator, coordinator WAL, recovery, idempotent `/book`, decision retry, `/health`, Coordinator chaos hooks. **VI:** các hàm nguyên thủy giao dịch, coordinator 2PC, WAL, phục hồi, `/book` idempotent, gửi lại quyết định, chaos của Coordinator |
 | Student 2 | Resource Managers | Locks, tentative writes, WAL with LSN, REDO, two-phase recovery, RM chaos hooks. **VI:** khóa, ghi tạm, WAL có LSN, REDO, phục hồi 2 pha, chaos của RM |
-| Student 3 | Client / Chaos / Supervisor | Concurrent client, fault injection, process supervisor, scenario runner, design report lead. **VI:** client đồng thời, chèn lỗi, supervisor, chạy kịch bản, phụ trách báo cáo |
+| Student 3 | Client / Chaos / Supervisor | Concurrent client, fault injection, process supervisor, scenario runner, design report lead, dashboard. **VI:** client đồng thời, chèn lỗi, supervisor, chạy kịch bản, dashboard, phụ trách báo cáo |
 
 ---
 
@@ -495,6 +496,33 @@ Decision: `client_chaos/supervisor.py` is a **Python module** with the functions
 
 Log prefixes are fixed: `[COORD]`, `[AIRLINE]`, `[HOTEL]`, `[SYSTEM]`. / Tiền tố log cố định như trên.
 
+### 8.1 Dashboard demo / Demo các kịch bản bằng Dashboard
+
+`client_chaos/dashboard/index.html` is an **optional** live monitor (it changes nothing in the protocol). It polls every second and shows, for both RMs: health badge (`READY` / `RECOVERING` / `OFFLINE`), inventory with the lock holder, tentative (uncommitted) writes, armed chaos flags, and a **merged WAL trace** of Airline + Hotel. It also shows the Coordinator's health badge. Offline panels stay on screen, dimmed, with their last known data.
+**VI:** `client_chaos/dashboard/index.html` là màn hình theo dõi trực tiếp **tùy chọn** (không ảnh hưởng giao thức). Cập nhật mỗi giây, hiển thị với từng RM: trạng thái health (`READY` / `RECOVERING` / `OFFLINE`), tồn kho kèm chủ khóa, các ghi tạm chưa commit, cờ chaos đang bật, cùng **trace WAL gộp** của Airline và Hotel; thêm huy hiệu health của Coordinator. Panel bị sập vẫn hiện (mờ) với dữ liệu cuối cùng.
+
+**How to open / Cách mở:** open the file directly in a browser (double-click, no web server needed). Set the three URLs in the header if you are not on `localhost`.
+
+**Requirements / Yêu cầu:**
+
+* All RMs **and** the Coordinator must enable CORS for `GET` and `POST` (FastAPI `CORSMiddleware`, `allow_origins=["*"]`), otherwise the browser blocks the calls and every badge shows `OFFLINE`. / RM **và** Coordinator phải bật CORS cho `GET` và `POST`, nếu không trình duyệt chặn và mọi huy hiệu đều `OFFLINE`.
+* Locks last only milliseconds in a fast run. Before Scenarios 1–3, Student 3 sets `delay_ms` (for example `1500`, always **below** `coordinator_timeout`) on the RMs via `chaos_injector.py`, so locks and tentative writes stay visible for a few polls. / Khóa chỉ tồn tại vài mili-giây khi chạy nhanh. Trước Scenario 1–3, Student 3 đặt `delay_ms` (ví dụ `1500`, luôn **nhỏ hơn** `coordinator_timeout`) cho các RM qua `chaos_injector.py` để khóa và ghi tạm còn hiện được vài nhịp poll.
+* The chaos buttons on each RM panel arm **one-shot** flags (`crash_before_vote`, `crash_after_vote_log`, `crash_after_vote_reply`, `crash_after_commit_log`, `drop_response`) and ask for confirmation; "reset all" clears them. Coordinator flags (`crash_after_votes_collected`, `crash_after_decision_log`) are armed with `chaos_injector.py`. Killing and restarting a process is done with the Supervisor (or `docker compose kill/start`), not from the browser. / Các nút chaos trên panel RM bật cờ **one-shot** và hỏi xác nhận; "reset all" xóa cờ. Cờ của Coordinator bật bằng `chaos_injector.py`. Kill và restart tiến trình dùng Supervisor (hoặc `docker compose kill/start`), không làm từ trình duyệt.
+
+**What the dashboard should show in each scenario / Dashboard cần hiển thị gì ở từng kịch bản:**
+
+| # | Who drives / Ai điều khiển | What to look at on the dashboard / Cần nhìn gì | Expected result / Kết quả kỳ vọng |
+|---|---|---|---|
+| 1 | Student 3 (client `/book`) | Both panels: `VN123` and `REX_101` become **locked by Tx_x** with a tentative write; the merged trace shows two `VOTE_COMMIT`, then two `GLOBAL_COMMIT` | Locks and tentative writes disappear; each `available` drops by 1 |
+| 2 | Student 3 | Airline shows lock + tentative; Hotel row `SOLD_OUT_999` gets a `VOTE_ABORT` line with no lock; then Airline gets `GLOBAL_ABORT` | Airline lock released; `available` unchanged on both |
+| 3 | Student 3 (two concurrent `/book`) | `VJ456` locked by `Tx_101`; the trace shows `Tx_102` `VOTE_ABORT` (`Lock Conflict`) on Airline, then Tx_102's abort | `Tx_101`'s lock **stays** after Tx_102's abort; `VJ456` ends at 0 |
+| 4 | Student 3 arms the Hotel flag `crash_after_vote_reply`, Student 2 narrates | Hotel badge turns **OFFLINE**; after restart it is briefly `RECOVERING`, then `READY`; `REX_101` is still **locked by Tx_x** with its tentative write (rebuilt from the WAL) | After the Coordinator's decision the lock disappears; `available` drops by 1 on commit, unchanged on abort. Also run `crash_after_vote_log`: the Coordinator aborts, and the recovered lock is released with `GLOBAL_ABORT` |
+| 5 | Student 3 arms Hotel `crash_after_commit_log`, Student 2 narrates | Hotel goes **OFFLINE**; its last trace line is already `GLOBAL_COMMIT`, but `available` is not yet reduced; after restart `available` drops by exactly 1 | LSN REDO applied once; a re-sent `/commit` leaves the value unchanged |
+| 6 | Student 3 arms the Coordinator flag and kills it, Student 1 narrates | Coordinator badge **OFFLINE**; both RM panels remain `READY` with locks and tentative writes held; a conflicting booking appears as `VOTE_ABORT` (`Lock Conflict`) | After the Coordinator restarts: decision lines (`GLOBAL_COMMIT` or `GLOBAL_ABORT`) appear in the trace, locks vanish, Coordinator badge back to `READY` |
+| ★ | Student 3 | Trace shows only one `GLOBAL_COMMIT` per `tx_id` after a retry | `available` is deducted once |
+
+**Suggested roles for a live demo / Phân vai gợi ý khi demo trực tiếp:** Student 3 drives (`demo_scenarios.py` or the buttons) and keeps the dashboard on screen; Student 1 explains the `[COORD]` log and Scenario 6; Student 2 explains the RM panels, locks, WAL and Scenarios 4–5. / Student 3 điều khiển và giữ dashboard trên màn hình; Student 1 giải thích log `[COORD]` và Scenario 6; Student 2 giải thích panel RM, khóa, WAL và Scenario 4–5.
+
 ---
 
 ## 9. Testing / Kiểm thử
@@ -532,6 +560,8 @@ python -m pytest tests/
 | Docker: crashed container comes back by itself | `restart:` policy is not `"no"`, so Scenario 6 cannot show the blocked state / Chính sách `restart:` không phải `"no"` |
 | Docker: `docker compose ps` never shows `healthy` | Service is stuck in recovery (`RECOVERING`) or crashed; read `docker compose logs <service>` / Service đang kẹt ở phục hồi hoặc đã sập; xem log |
 | Docker: data survives after `docker compose down` | Expected: volumes persist; use `down -v` for a full reset / Đúng thiết kế; dùng `down -v` để xóa sạch |
+| Dashboard: every badge shows `OFFLINE` although services run | CORS not enabled on the RMs / Coordinator, or wrong URL in the header (see 8.1) / Chưa bật CORS hoặc sai URL ở đầu trang |
+| Dashboard: locks never visible | Scenarios run too fast; set `delay_ms` (below `coordinator_timeout`) before the run / Kịch bản chạy quá nhanh; đặt `delay_ms` trước khi chạy |
 
 To reset all state, stop all processes and delete `storage/`, then restart (data is reloaded from `common/seed_data.json`).
 **VI:** Để đặt lại toàn bộ trạng thái, dừng mọi tiến trình, xóa thư mục `storage/` rồi khởi động lại (dữ liệu được nạp lại từ `common/seed_data.json`).
