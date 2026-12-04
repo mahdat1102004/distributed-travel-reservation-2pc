@@ -1,0 +1,1850 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Distributed Travel 2PC · Dashboard</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --panel: #111b2d;
+      --panel-2: #162238;
+      --line: #263650;
+      --muted: #91a1b9;
+      --text: #e8eef8;
+      --teal: #45d6bd;
+      --blue: #77a9ff;
+      --red: #ff7b83;
+      --amber: #f3c56b;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      background:
+        radial-gradient(ellipse at 12% 0%, rgba(35, 91, 126, .22), transparent 34rem),
+        var(--bg);
+      color: var(--text);
+    }
+
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+
+    .shell { max-width: 1440px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 42px) 48px; }
+    .topline { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      border: 1px solid rgba(69, 214, 189, .42);
+      border-radius: 13px;
+      background: rgba(69, 214, 189, .1);
+      color: var(--teal);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -.04em;
+    }
+
+    .eyebrow { color: var(--teal); font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 5px 0 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.04em; }
+    .top-note { color: var(--muted); font-size: 13px; text-align: right; }
+    .top-note strong { display: block; color: var(--text); font-size: 13px; }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin: 26px 0 20px;
+      padding: 6px;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: rgba(17, 27, 45, .78);
+    }
+
+    .tab {
+      min-width: max-content;
+      flex: 1;
+      padding: 12px 16px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .tab:hover { color: var(--text); background: rgba(255,255,255,.035); }
+    .tab[aria-selected="true"] { border-color: rgba(69,214,189,.26); background: rgba(69,214,189,.09); color: var(--teal); }
+    .tab-index { display: inline-block; margin-right: 9px; color: #647792; font-size: 11px; }
+    [role="tabpanel"][hidden] { display: none; }
+
+    .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin: 22px 0 14px; }
+    .section-heading h2 { margin: 0; font-size: 20px; letter-spacing: -.025em; }
+    .section-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+    .toolbar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #19263c;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      transition: background .15s ease, border-color .15s ease;
+    }
+
+    .button:hover:not(:disabled) { border-color: #47617f; background: #1d2c44; }
+    .button.primary { border-color: rgba(69,214,189,.38); background: rgba(69,214,189,.12); color: var(--teal); }
+    .button.primary:hover:not(:disabled) { background: rgba(69,214,189,.2); }
+    .button.blue { border-color: rgba(119,169,255,.38); background: rgba(119,169,255,.12); color: var(--blue); }
+    .button.amber { border-color: rgba(243,197,107,.38); background: rgba(243,197,107,.12); color: var(--amber); }
+    .button.danger { border-color: rgba(255,123,131,.28); color: var(--red); }
+    .button.danger:hover:not(:disabled) { background: rgba(255,123,131,.12); }
+    .button.small { min-height: 30px; padding: 0 9px; font-size: 11px; border-radius: 7px; }
+    .button.active { border-color: var(--teal); background: rgba(69,214,189,.16); color: var(--teal); }
+    .button:disabled { cursor: not-allowed; opacity: .5; }
+
+    .connection-box, .panel, .metric, .placeholder, .cluster-bar {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(20,32,52,.96), rgba(15,24,40,.96));
+    }
+
+    .connection-box {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+      align-items: end;
+      gap: 10px;
+      padding: 14px;
+    }
+
+    .field label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+    .field input, .field select {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      outline: none;
+      background: #0d1728;
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .field input:focus, .field select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(69,214,189,.1); }
+
+    .cluster-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      padding: 12px 15px;
+    }
+
+    .cluster-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .cluster-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(13, 23, 40, .85);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill strong { color: var(--text); }
+    .pill.ok { border-color: rgba(69,214,189,.35); color: var(--teal); }
+    .pill.warn { border-color: rgba(243,197,107,.35); color: var(--amber); }
+    .pill.err { border-color: rgba(255,123,131,.35); color: var(--red); }
+
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0 16px; }
+    .metric { padding: 14px 16px; }
+    .metric-label { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .metric-value { margin-top: 8px; font-size: 24px; font-weight: 750; letter-spacing: -.04em; }
+    .metric-hint { margin-top: 3px; color: #71839d; font-size: 11px; }
+
+    .demo-workbench {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .scenario-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 12px 17px;
+      border-bottom: 1px solid rgba(38,54,80,.72);
+    }
+
+    .scenario-brief {
+      padding: 14px 17px 6px;
+    }
+
+    .scenario-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .scenario-title-row h4 { margin: 0; font-size: 15px; color: var(--text); }
+    .scenario-reason {
+      margin: 8px 0 12px;
+      padding: 10px 12px;
+      border-left: 3px solid var(--teal);
+      border-radius: 0 8px 8px 0;
+      background: rgba(69,214,189,.06);
+      color: #c8d6ea;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 0 17px 16px;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(13, 23, 40, .7);
+    }
+
+    .step-item.active { border-color: rgba(119,169,255,.5); background: rgba(119,169,255,.08); }
+    .step-item.done { border-color: rgba(69,214,189,.38); background: rgba(69,214,189,.06); }
+    .step-info { min-width: 0; flex: 1; }
+    .step-info strong { display: block; font-size: 12px; color: var(--text); }
+    .step-info span { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+
+    .rpc-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      padding: 14px 17px 10px;
+    }
+
+    .rpc-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 4px 17px 14px;
+    }
+
+    .rpc-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .rpc-row-label {
+      min-width: 82px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .07em;
+      text-transform: uppercase;
+    }
+
+    .trace-box {
+      margin: 0 17px 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #090f1d;
+    }
+
+    .trace-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      border-bottom: 1px solid rgba(38,54,80,.72);
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .trace-list {
+      max-height: 225px;
+      overflow-y: auto;
+      padding: 8px 11px;
+      font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    .trace-entry { padding: 3px 0; border-bottom: 1px dashed rgba(38,54,80,.4); word-break: break-word; }
+    .trace-entry:last-child { border-bottom: 0; }
+    .trace-entry.ok { color: var(--teal); }
+    .trace-entry.info { color: var(--blue); }
+    .trace-entry.warn { color: var(--amber); }
+    .trace-entry.err { color: var(--red); }
+
+    .manager-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .panel { min-width: 0; overflow: hidden; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 17px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    .manager-name { display: flex; align-items: center; gap: 11px; }
+    .manager-icon {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border: 1px solid rgba(119,169,255,.26);
+      border-radius: 10px;
+      background: rgba(119,169,255,.1);
+      color: var(--blue);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .manager-name h3 { margin: 0; font-size: 14px; }
+    .manager-name p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .head-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .status::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
+    .status.ready { border-color: rgba(69,214,189,.24); background: rgba(69,214,189,.08); color: var(--teal); }
+    .status.recovering { border-color: rgba(243,197,107,.25); background: rgba(243,197,107,.08); color: var(--amber); }
+    .status.offline { border-color: rgba(255,123,131,.25); background: rgba(255,123,131,.08); color: var(--red); }
+
+    .panel-meta { display: flex; gap: 17px; padding: 10px 17px; border-bottom: 1px solid rgba(38,54,80,.72); color: var(--muted); font-size: 11px; flex-wrap: wrap; }
+    .panel-meta strong { margin-left: 4px; color: var(--text); font-weight: 700; }
+    .panel-body { padding: 0 17px 15px; }
+    .subheading { display: flex; align-items: center; justify-content: space-between; margin: 15px 0 8px; color: #c5d0e0; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+    .subheading span:last-child { color: var(--muted); font-weight: 500; letter-spacing: 0; text-transform: none; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { padding: 8px 7px; color: #71839d; font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+    td { padding: 9px 7px; border-top: 1px solid rgba(38,54,80,.65); color: #d7e0ed; font-size: 11px; vertical-align: top; }
+    td:first-child { color: var(--text); font-weight: 700; }
+    .muted { color: var(--muted) !important; }
+    .lock-chip, .tentative-chip, .neutral-chip { display: inline-block; padding: 4px 7px; border-radius: 6px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .lock-chip { background: rgba(243,197,107,.11); color: var(--amber); }
+    .tentative-chip { background: rgba(119,169,255,.12); color: var(--blue); }
+    .neutral-chip { background: rgba(145,161,185,.1); color: #b8c5d8; }
+    .empty { padding: 11px 7px; color: var(--muted); font-size: 11px; }
+
+    .chaos-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chaos-flag { padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; color: #8495ae; font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .chaos-flag.armed { border-color: rgba(255,123,131,.36); background: rgba(255,123,131,.09); color: var(--red); }
+    .panel-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(38,54,80,.72); }
+    .panel-actions .button { min-height: 31px; padding: 0 9px; font-size: 10px; }
+    .panel-error { display: none; margin: 12px 17px 0; padding: 9px 10px; border: 1px solid rgba(255,123,131,.25); border-radius: 8px; background: rgba(255,123,131,.07); color: #ffabb0; font-size: 11px; overflow-wrap: anywhere; }
+    .panel-error.visible { display: block; }
+
+    .disk-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border: 1px solid rgba(38,54,80,.85);
+      border-radius: 10px;
+      background: #0a1222;
+      font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: #c7d5ea;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .wal-panel { margin-top: 16px; }
+    .wal-scroll { max-height: 390px; overflow: auto; }
+    .wal-table { min-width: 760px; }
+    .wal-table td { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; }
+    .wal-type { color: var(--teal); font-weight: 800; }
+    .wal-type.abort { color: var(--red); }
+    .last-updated { color: var(--muted); font-size: 11px; }
+    .notice { margin-top: 14px; color: #7f90a9; font-size: 11px; line-height: 1.6; }
+
+    .placeholder { display: grid; min-height: 340px; place-items: center; padding: 32px; text-align: center; }
+    .placeholder-inner { max-width: 540px; }
+    .placeholder-icon { display: grid; width: 58px; height: 58px; margin: 0 auto 17px; place-items: center; border: 1px solid var(--line); border-radius: 17px; background: var(--panel-2); color: var(--blue); font-size: 17px; font-weight: 800; }
+    .placeholder h2 { margin: 0 0 9px; font-size: 21px; }
+    .placeholder p { margin: 0 auto; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .placeholder code { color: var(--teal); font-size: 12px; }
+    .placeholder-label { display: inline-block; margin-top: 17px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+
+    @media (max-width: 1080px) {
+      .connection-box { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .demo-workbench { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 900px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .manager-grid { grid-template-columns: 1fr; }
+      .rpc-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 620px) {
+      .shell { padding-top: 19px; }
+      .top-note { display: none; }
+      .tabs { margin-top: 22px; }
+      .tab { padding: 11px 12px; }
+      .connection-box { grid-template-columns: 1fr; }
+      .connection-box .button { width: 100%; }
+      .metrics { gap: 8px; }
+      .metric { padding: 12px; }
+      .metric-value { font-size: 22px; }
+      .section-heading { align-items: start; flex-direction: column; }
+      .toolbar { width: 100%; }
+      .toolbar .button { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topline">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">2PC</div>
+        <div>
+          <div class="eyebrow">Distributed Travel Reservation</div>
+          <h1>Team dashboard</h1>
+        </div>
+      </div>
+      <div class="top-note"><strong>Standalone student workspace</strong>Module boundaries remain independent</div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Student module tabs">
+      <button class="tab" id="tab-student-1" role="tab" aria-selected="false" aria-controls="panel-student-1" tabindex="-1">
+        <span class="tab-index">01</span>Student 1 · Coordinator
+      </button>
+      <button class="tab" id="tab-student-2" role="tab" aria-selected="true" aria-controls="panel-student-2" tabindex="0">
+        <span class="tab-index">02</span>Student 2 · Resource Managers
+      </button>
+      <button class="tab" id="tab-student-3" role="tab" aria-selected="false" aria-controls="panel-student-3" tabindex="-1">
+        <span class="tab-index">03</span>Student 3 · Client &amp; Chaos
+      </button>
+    </nav>
+
+    <section id="panel-student-1" role="tabpanel" aria-labelledby="tab-student-1" hidden>
+      <div class="placeholder">
+        <div class="placeholder-inner">
+          <div class="placeholder-icon" aria-hidden="true">S1</div>
+          <h2>TP Monitor · Coordinator</h2>
+          <p>Tab này dành cho phần của Student 1. Dashboard Student 2 không gọi Coordinator thật của Student 1; mọi thao tác mô phỏng Coordinator trong tab 2 chỉ dùng công cụ giả lập riêng của Student 2.</p>
+          <span class="placeholder-label">Chờ Student 1 tích hợp</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-student-2" role="tabpanel" aria-labelledby="tab-student-2">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">Student 2 · Participant systems</div>
+          <h2>Airline &amp; Hotel Resource Managers</h2>
+          <p>Demo độc lập 100% trên Dashboard (kèm giả lập Coordinator &amp; điều khiển tiến trình thuộc <code>rm_tools</code>).</p>
+        </div>
+        <div class="toolbar">
+          <span class="last-updated" id="last-updated">Đang kết nối…</span>
+          <button class="button primary" id="refresh-button" type="button">↻ Làm mới</button>
+        </div>
+      </div>
+
+      <form class="connection-box" id="connection-form">
+        <div class="field">
+          <label for="airline-url">Airline RM URL</label>
+          <input id="airline-url" name="airline" type="url" value="http://127.0.0.1:8001" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="hotel-url">Hotel RM URL</label>
+          <input id="hotel-url" name="hotel" type="url" value="http://127.0.0.1:8002" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="mock-url">Mock Coordinator URL</label>
+          <input id="mock-url" name="mock" type="url" value="http://127.0.0.1:8000" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="workbench-url">Workbench URL (<code>rm_workbench</code>)</label>
+          <input id="workbench-url" name="workbench" type="url" value="http://127.0.0.1:8005" spellcheck="false">
+        </div>
+        <button class="button" type="submit">Lưu địa chỉ</button>
+      </form>
+
+      <div class="cluster-bar">
+        <div class="cluster-status">
+          <span class="pill" id="workbench-pill">Workbench: <strong>Chưa kiểm tra</strong></span>
+          <span class="pill" id="mock-pill">Mock Coord: <strong>OFFLINE</strong></span>
+          <span class="pill" id="mock-default-pill">Default decision: <strong>—</strong></span>
+        </div>
+        <div class="cluster-actions">
+          <button class="button primary small" id="btn-reset-cluster" type="button">↻ Reset Cluster (Sạch từ đầu)</button>
+          <button class="button small" id="btn-mock-default-wait" type="button">Default: WAITING</button>
+          <button class="button small" id="btn-mock-default-commit" type="button">Default: COMMIT</button>
+          <button class="button small" id="btn-mock-default-abort" type="button">Default: ABORT</button>
+          <button class="button small amber" id="btn-mock-restart" type="button">Restart MOCK</button>
+          <button class="button small danger" id="btn-mock-kill" type="button">Kill MOCK</button>
+        </div>
+      </div>
+
+      <div class="metrics" aria-label="Resource Manager summary">
+        <article class="metric">
+          <div class="metric-label">RM online</div>
+          <div class="metric-value" id="metric-online">0 / 2</div>
+          <div class="metric-hint">AIRLINE :8001 + HOTEL :8002</div>
+        </article>
+        <article class="metric">
+          <div class="metric-label">Tài nguyên</div>
+          <div class="metric-value" id="metric-resources">—</div>
+          <div class="metric-hint">Airline + Hotel inventory</div>
+        </article>
+        <article class="metric">
+          <div class="metric-label">Đang giữ khóa</div>
+          <div class="metric-value" id="metric-locks">—</div>
+          <div class="metric-hint">Exclusive locks per resource</div>
+        </article>
+        <article class="metric">
+          <div class="metric-label">Tentative writes</div>
+          <div class="metric-value" id="metric-tentative">—</div>
+          <div class="metric-hint">Chưa finalize commit / abort</div>
+        </article>
+      </div>
+
+      <div class="demo-workbench">
+        <article class="panel" id="scenario-panel">
+          <div class="panel-head">
+            <div class="manager-name">
+              <div class="manager-icon">DEMO</div>
+              <div>
+                <h3>Kịch bản Demo &amp; Hướng dẫn từng bước</h3>
+                <p>Chọn kịch bản rồi bấm từng bước (hoặc chạy tự động để xem trực tiếp)</p>
+              </div>
+            </div>
+            <div class="head-right">
+              <button class="button primary small" id="btn-scenario-autorun" type="button">▶ Tự chạy kịch bản</button>
+              <button class="button danger small" id="btn-scenario-stop" type="button" disabled>■ Dừng</button>
+            </div>
+          </div>
+          <div class="scenario-tabs" id="scenario-tabs"></div>
+          <div class="scenario-brief" id="scenario-brief"></div>
+          <div class="step-list" id="scenario-steps"></div>
+        </article>
+
+        <article class="panel" id="rpc-panel">
+          <div class="panel-head">
+            <div class="manager-name">
+              <div class="manager-icon">RPC</div>
+              <div>
+                <h3>Giả lập Coordinator (2PC thủ công)</h3>
+                <p>Gửi lệnh trực tiếp tới RM &amp; Mock Coordinator</p>
+              </div>
+            </div>
+            <div class="head-right">
+              <button class="button small" id="btn-next-tx" type="button">+ Tx mới</button>
+            </div>
+          </div>
+          <div class="rpc-grid">
+            <div class="field">
+              <label for="rpc-tx-id">Transaction ID</label>
+              <input id="rpc-tx-id" type="text" value="Tx_101" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="rpc-airline-res">Airline resource</label>
+              <input id="rpc-airline-res" type="text" value="VN123" list="airline-res-list" spellcheck="false">
+              <datalist id="airline-res-list">
+                <option value="VN123"></option>
+                <option value="VJ456"></option>
+                <option value="UNKNOWN_FLIGHT"></option>
+              </datalist>
+            </div>
+            <div class="field">
+              <label for="rpc-hotel-res">Hotel resource</label>
+              <input id="rpc-hotel-res" type="text" value="REX_101" list="hotel-res-list" spellcheck="false">
+              <datalist id="hotel-res-list">
+                <option value="REX_101"></option>
+                <option value="SOLD_OUT_999"></option>
+                <option value="UNKNOWN_ROOM"></option>
+              </datalist>
+            </div>
+            <div class="field">
+              <label for="rpc-airline-qty">Airline qty</label>
+              <input id="rpc-airline-qty" type="number" min="0" value="1">
+            </div>
+            <div class="field">
+              <label for="rpc-hotel-qty">Hotel qty</label>
+              <input id="rpc-hotel-qty" type="number" min="0" value="1">
+            </div>
+            <div class="field">
+              <label>Quick fill</label>
+              <button class="button small" id="btn-quick-soldout" type="button" style="width:100%;height:36px;">Chọn SOLD_OUT_999</button>
+            </div>
+          </div>
+
+          <div class="rpc-actions">
+            <div class="rpc-row">
+              <span class="rpc-row-label">Phase 1</span>
+              <button class="button small blue" id="btn-prep-airline" type="button">Prepare AIRLINE</button>
+              <button class="button small blue" id="btn-prep-hotel" type="button">Prepare HOTEL</button>
+              <button class="button small primary" id="btn-prep-both" type="button">1. Prepare Cả Hai</button>
+            </div>
+            <div class="rpc-row">
+              <span class="rpc-row-label">Phase 2</span>
+              <button class="button small" id="btn-commit-airline" type="button">Commit AIRLINE</button>
+              <button class="button small" id="btn-commit-hotel" type="button">Commit HOTEL</button>
+              <button class="button small primary" id="btn-commit-both" type="button">2. Global Commit</button>
+            </div>
+            <div class="rpc-row">
+              <span class="rpc-row-label">Rollback</span>
+              <button class="button small" id="btn-abort-airline" type="button">Abort AIRLINE</button>
+              <button class="button small" id="btn-abort-hotel" type="button">Abort HOTEL</button>
+              <button class="button small danger" id="btn-abort-both" type="button">2. Global Abort</button>
+            </div>
+            <div class="rpc-row">
+              <span class="rpc-row-label">Mock Tx</span>
+              <button class="button small" id="btn-mock-tx-wait" type="button">Decision: WAITING</button>
+              <button class="button small primary" id="btn-mock-tx-commit" type="button">Decision: COMMIT</button>
+              <button class="button small danger" id="btn-mock-tx-abort" type="button">Decision: ABORT</button>
+              <button class="button small" id="btn-mock-queries" type="button">Xem Poll Queries</button>
+            </div>
+            <div class="rpc-row">
+              <span class="rpc-row-label">Edge test</span>
+              <select id="rpc-edge-target" aria-label="Target RM for edge tests" style="height:30px;padding:0 8px;border:1px solid var(--line);border-radius:7px;background:#0d1728;color:var(--text);font-size:11px;">
+                <option value="AIRLINE">AIRLINE</option>
+                <option value="HOTEL">HOTEL</option>
+              </select>
+              <button class="button small amber" id="btn-dup-prepare" type="button">Prepare Trùng</button>
+              <button class="button small amber" id="btn-conflict-409" type="button">Prepare Khác Qty (409)</button>
+              <button class="button small amber" id="btn-recommit" type="button">Commit Lại (Idempotent)</button>
+            </div>
+          </div>
+
+          <div class="trace-box">
+            <div class="trace-head">
+              <span>RPC &amp; Demo Trace Log (Mới nhất ở trên)</span>
+              <button class="button small" id="btn-clear-trace" type="button" style="min-height:22px;padding:0 7px;font-size:10px;">Xóa log</button>
+            </div>
+            <div class="trace-list" id="rpc-trace">
+              <div class="trace-entry info">[DEMO] Sẵn sàng. Chọn kịch bản hoặc dùng nút giả lập 2PC bên trên.</div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="manager-grid" id="manager-grid"></div>
+
+      <article class="panel wal-panel">
+        <div class="panel-head">
+          <div class="manager-name">
+            <div class="manager-icon">WAL</div>
+            <div><h3>Participant write-ahead logs</h3><p>Airline + Hotel · newest entries first</p></div>
+          </div>
+          <span class="neutral-chip" id="wal-count">0 records</span>
+        </div>
+        <div class="wal-scroll">
+          <table class="wal-table">
+            <thead><tr><th>RM</th><th>LSN</th><th>Time</th><th>Tx ID</th><th>Record</th><th>Resource / details</th></tr></thead>
+            <tbody id="wal-body"><tr><td class="empty" colspan="6">Chưa nhận được WAL.</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+      <p class="notice">Khi chạy <code>python -m rm_tools.rm_workbench</code>, toàn bộ nút Reset/Start/Restart/Kill, giả lập 2PC và đọc file đĩa hoạt động trực tiếp trên trình duyệt mà không cần thao tác Terminal. Nếu chỉ chạy <code>rm_server.py</code> thủ công thì các nút polling và chaos vẫn hoạt động độc lập.</p>
+    </section>
+
+    <section id="panel-student-3" role="tabpanel" aria-labelledby="tab-student-3" hidden>
+      <div class="placeholder">
+        <div class="placeholder-inner">
+          <div class="placeholder-icon" aria-hidden="true">S3</div>
+          <h2>Transactional RPC Client · Chaos</h2>
+          <p>Tab này dành cho phần client, idempotency và supervisor của Student 3. Chưa có request nào được gửi từ tab này; việc thiếu module Student 3 không ảnh hưởng đến polling hai Resource Manager.</p>
+          <span class="placeholder-label">Chờ Student 3 tích hợp</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const rmNames = ["AIRLINE", "HOTEL"];
+      const chaosFlags = [
+        "crash_before_vote",
+        "crash_after_vote_log",
+        "crash_after_vote_reply",
+        "crash_after_commit_log",
+        "drop_response"
+      ];
+      const storageKey = "travel-2pc-rm-dashboard-urls-v2";
+      const managerData = {
+        AIRLINE: { status: "OFFLINE", state: null, wal: [], error: "", lastSuccess: null, disk: null, showDisk: false },
+        HOTEL: { status: "OFFLINE", state: null, wal: [], error: "", lastSuccess: null, disk: null, showDisk: false }
+      };
+
+      const defaultWorkbenchUrl = (window.location.protocol === "http:" || window.location.protocol === "https:")
+        ? window.location.origin
+        : "http://127.0.0.1:8005";
+
+      const urls = {
+        AIRLINE: "http://127.0.0.1:8001",
+        HOTEL: "http://127.0.0.1:8002",
+        MOCK: "http://127.0.0.1:8000",
+        WORKBENCH: defaultWorkbenchUrl
+      };
+
+      let polling = false;
+      let workbenchStatus = null;
+      let txCounter = 102;
+      let activeScenarioId = 1;
+      let scenarioRunning = false;
+      let scenarioAbortRequested = false;
+      const stepStates = {};
+
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+        if (typeof saved.AIRLINE === "string") urls.AIRLINE = saved.AIRLINE;
+        if (typeof saved.HOTEL === "string") urls.HOTEL = saved.HOTEL;
+        if (typeof saved.MOCK === "string") urls.MOCK = saved.MOCK;
+        if (typeof saved.WORKBENCH === "string" && window.location.protocol === "file:") {
+          urls.WORKBENCH = saved.WORKBENCH;
+        }
+      } catch (_) {
+        // Local storage may be unavailable.
+      }
+
+      document.getElementById("airline-url").value = urls.AIRLINE;
+      document.getElementById("hotel-url").value = urls.HOTEL;
+      document.getElementById("mock-url").value = urls.MOCK;
+      document.getElementById("workbench-url").value = urls.WORKBENCH;
+
+      const managerGrid = document.getElementById("manager-grid");
+      const escapeText = (value) => String(value == null ? "" : value);
+      const element = (tag, className, value) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (value !== undefined) node.textContent = value;
+        return node;
+      };
+      const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+      function addTrace(message, level = "info") {
+        const container = document.getElementById("rpc-trace");
+        const time = new Date().toLocaleTimeString();
+        const entry = element("div", "trace-entry " + level, "[" + time + "] " + message);
+        container.prepend(entry);
+        while (container.children.length > 100) {
+          container.removeChild(container.lastChild);
+        }
+      }
+
+      function buildManagerPanel(name) {
+        const card = element("article", "panel");
+        card.id = "manager-" + name;
+
+        const header = element("div", "panel-head");
+        const identity = element("div", "manager-name");
+        identity.append(element("div", "manager-icon", name === "AIRLINE" ? "AIR" : "HTL"));
+        const title = element("div");
+        title.append(element("h3", "", name), element("p", "", name === "AIRLINE" ? "Flight inventory · port 8001" : "Hotel inventory · port 8002"));
+        identity.append(title);
+
+        const headRight = element("div", "head-right");
+        ["start", "restart", "kill"].forEach((op) => {
+          const btn = element("button", "button small" + (op === "kill" ? " danger" : op === "restart" ? " amber" : ""), op.toUpperCase());
+          btn.type = "button";
+          btn.dataset.procAction = op;
+          headRight.append(btn);
+        });
+        headRight.append(element("span", "status offline", "OFFLINE"));
+        header.append(identity, headRight);
+
+        const meta = element("div", "panel-meta");
+        meta.append(
+          element("span", "", "Applied LSN"),
+          element("strong", "lsn-value", "—"),
+          element("span", "", "Last response"),
+          element("strong", "time-value", "—"),
+          element("span", "", "PID"),
+          element("strong", "pid-value", "—")
+        );
+
+        const body = element("div", "panel-body");
+        body.append(element("div", "subheading", "Inventory & locks"));
+        const inventoryWrap = element("div", "table-wrap");
+        const inventory = element("table");
+        const inventoryHead = element("thead");
+        const inventoryHeadRow = element("tr");
+        ["Resource", "Available", "Lock owner", "Tentative"].forEach((label) => inventoryHeadRow.append(element("th", "", label)));
+        inventoryHead.append(inventoryHeadRow);
+        inventory.append(inventoryHead, element("tbody", "inventory-body"));
+        inventoryWrap.append(inventory);
+        body.append(inventoryWrap);
+
+        const tentativeHeading = element("div", "subheading");
+        tentativeHeading.append(element("span", "", "Tentative writes"), element("span", "tentative-count", "0 staged"));
+        body.append(tentativeHeading);
+        const tentativeWrap = element("div", "table-wrap");
+        const tentativeTable = element("table");
+        const tentativeHead = element("thead");
+        const tentativeHeadRow = element("tr");
+        ["Tx ID", "Resource", "Before → after", "Qty"].forEach((label) => tentativeHeadRow.append(element("th", "", label)));
+        tentativeHead.append(tentativeHeadRow);
+        tentativeTable.append(tentativeHead, element("tbody", "tentative-body"));
+        tentativeWrap.append(tentativeTable);
+        body.append(tentativeWrap);
+
+        body.append(element("div", "subheading", "Chaos configuration"));
+        body.append(element("div", "chaos-row"));
+        const actions = element("div", "panel-actions");
+        chaosFlags.forEach((flag) => {
+          const button = element("button", "button danger", flag.replaceAll("_", " "));
+          button.type = "button";
+          button.dataset.action = flag;
+          actions.append(button);
+        });
+        const delayButton = element("button", "button", "Set delay");
+        delayButton.type = "button";
+        delayButton.dataset.action = "delay";
+        actions.append(delayButton);
+        const resetButton = element("button", "button", "Reset all");
+        resetButton.type = "button";
+        resetButton.dataset.action = "reset";
+        actions.append(resetButton);
+        const diskButton = element("button", "button blue", "Xem file đĩa (DB/WAL)");
+        diskButton.type = "button";
+        diskButton.dataset.diskAction = "toggle";
+        actions.append(diskButton);
+        body.append(actions);
+
+        const diskBox = element("div", "disk-box");
+        diskBox.hidden = true;
+        body.append(diskBox);
+
+        const error = element("div", "panel-error");
+        card.append(header, meta, error, body);
+        managerGrid.append(card);
+      }
+
+      rmNames.forEach(buildManagerPanel);
+
+      function setStatus(name, status) {
+        const badge = document.querySelector("#manager-" + name + " .status");
+        badge.className = "status " + (status === "READY" ? "ready" : status === "RECOVERING" ? "recovering" : "offline");
+        badge.textContent = status;
+        managerData[name].status = status;
+      }
+
+      function addCell(row, value, className) {
+        row.append(element("td", className || "", value));
+      }
+
+      function renderDiskBox(name) {
+        const card = document.getElementById("manager-" + name);
+        const box = card.querySelector(".disk-box");
+        const data = managerData[name];
+        box.hidden = !data.showDisk;
+        if (!data.showDisk) return;
+        if (!data.disk) {
+          box.textContent = "Chưa có dữ liệu file đĩa (cần chạy rm_tools.rm_workbench để đọc đĩa khi server OFFLINE).";
+          return;
+        }
+        const d = data.disk;
+        const dbSummary = d.db
+          ? "applied_lsn=" + d.db.applied_lsn + " | " + Object.keys(d.db.resources || {}).sort().map((rid) => rid + ":" + d.db.resources[rid].available).join(", ")
+          : (d.db_error || "Chưa có file DB");
+        const tailLines = (d.wal_lines || []).slice(-4).map((row) =>
+          "  lsn=" + row.lsn + " | " + row.type + " | tx=" + row.tx_id + (row.resource_id ? " | " + row.resource_id : "") + (row.after != null ? " | after=" + row.after : "")
+        );
+        box.textContent =
+          "[DISK DB] " + (d.db_path || "") + "\n  " + dbSummary +
+          "\n[DISK WAL] " + (d.wal_path || "") + (d.torn_tail ? " (PHÁT HIỆN DÒNG CUỐI BỊ GHI DỞ!)" : "") +
+          "\n" + (tailLines.length ? tailLines.join("\n") : "  (WAL trống)");
+      }
+
+      function renderManager(name) {
+        const data = managerData[name];
+        const card = document.getElementById("manager-" + name);
+        const errorNode = card.querySelector(".panel-error");
+        errorNode.textContent = data.error;
+        errorNode.classList.toggle("visible", Boolean(data.error));
+        card.querySelector(".lsn-value").textContent = data.state ? escapeText(data.state.applied_lsn) : "—";
+        card.querySelector(".time-value").textContent = data.lastSuccess ? new Date(data.lastSuccess).toLocaleTimeString() : "—";
+
+        const procInfo = workbenchStatus && workbenchStatus.processes ? workbenchStatus.processes[name] : null;
+        card.querySelector(".pid-value").textContent = procInfo && procInfo.running ? String(procInfo.pid) : (procInfo ? "STOPPED" : "—");
+
+        const locks = data.state && data.state.locks ? data.state.locks : {};
+        const tentative = data.state && data.state.tentative ? data.state.tentative : {};
+        const stagedByResource = {};
+        Object.keys(tentative).forEach((txId) => {
+          const row = tentative[txId] || {};
+          if (row.resource_id) stagedByResource[row.resource_id] = txId;
+        });
+
+        const inventoryBody = card.querySelector(".inventory-body");
+        inventoryBody.replaceChildren();
+        const resources = data.state && data.state.resources ? data.state.resources : {};
+        Object.keys(resources).sort().forEach((resourceId) => {
+          const resource = resources[resourceId] || {};
+          const row = element("tr");
+          const title = resource.name ? resourceId + " · " + resource.name : resourceId;
+          addCell(row, title);
+          addCell(row, escapeText(resource.available), "available-value");
+          const owner = locks[resourceId];
+          const lockCell = element("td");
+          lockCell.append(owner ? element("span", "lock-chip", owner) : element("span", "muted", "Unlocked"));
+          row.append(lockCell);
+          const stagedTx = stagedByResource[resourceId];
+          const stageCell = element("td");
+          stageCell.append(stagedTx ? element("span", "tentative-chip", stagedTx) : element("span", "muted", "—"));
+          row.append(stageCell);
+          inventoryBody.append(row);
+        });
+        if (!Object.keys(resources).length) {
+          const row = element("tr");
+          row.append(element("td", "empty", data.state ? "Không có tài nguyên." : "Đang chờ dữ liệu từ RM…"));
+          inventoryBody.append(row);
+        }
+
+        const tentativeBody = card.querySelector(".tentative-body");
+        tentativeBody.replaceChildren();
+        Object.keys(tentative).sort().forEach((txId) => {
+          const item = tentative[txId] || {};
+          const row = element("tr");
+          addCell(row, txId);
+          addCell(row, escapeText(item.resource_id || "—"));
+          addCell(row, escapeText(item.before) + " → " + escapeText(item.after));
+          addCell(row, escapeText(item.quantity));
+          tentativeBody.append(row);
+        });
+        if (!Object.keys(tentative).length) {
+          const row = element("tr");
+          row.append(element("td", "empty", "Không có tentative write."));
+          tentativeBody.append(row);
+        }
+        card.querySelector(".tentative-count").textContent = Object.keys(tentative).length + " staged";
+
+        const chaosRow = card.querySelector(".chaos-row");
+        chaosRow.replaceChildren();
+        chaosFlags.forEach((flag) => {
+          const armed = Boolean(data.state && data.state.chaos && data.state.chaos[flag]);
+          chaosRow.append(element("span", "chaos-flag" + (armed ? " armed" : ""), flag + (armed ? " · ARMED" : "")));
+        });
+        const delay = data.state && data.state.chaos ? data.state.chaos.delay_ms : 0;
+        chaosRow.append(element("span", "chaos-flag" + (delay ? " armed" : ""), "delay_ms=" + escapeText(delay || 0)));
+        renderDiskBox(name);
+      }
+
+      function renderWal() {
+        const rows = [];
+        rmNames.forEach((name) => {
+          managerData[name].wal.forEach((record) => rows.push({ name, record }));
+        });
+        rows.sort((a, b) => {
+          const left = Date.parse(a.record.ts || "") || 0;
+          const right = Date.parse(b.record.ts || "") || 0;
+          if (right !== left) return right - left;
+          return Number(b.record.lsn || 0) - Number(a.record.lsn || 0);
+        });
+        const body = document.getElementById("wal-body");
+        body.replaceChildren();
+        document.getElementById("wal-count").textContent = rows.length + " records";
+        rows.slice(0, 80).forEach(({ name, record }) => {
+          const row = element("tr");
+          addCell(row, name);
+          addCell(row, escapeText(record.lsn || "—"));
+          addCell(row, escapeText(record.ts || "—"));
+          addCell(row, escapeText(record.tx_id || "—"));
+          const type = escapeText(record.type || "UNKNOWN");
+          const typeCell = element("td");
+          typeCell.append(element("span", "wal-type" + (type.indexOf("ABORT") >= 0 ? " abort" : ""), type));
+          row.append(typeCell);
+          const details = [record.resource_id, record.reason].filter(Boolean).join(" · ") || "—";
+          addCell(row, details);
+          body.append(row);
+        });
+        if (!rows.length) {
+          const row = element("tr");
+          row.append(element("td", "empty", "Chưa có WAL hoặc chưa kết nối được RM."));
+          row.firstChild.colSpan = 6;
+          body.append(row);
+        }
+      }
+
+      function renderSummary() {
+        const online = rmNames.filter((name) => managerData[name].status === "READY").length;
+        let resourceCount = 0;
+        let lockCount = 0;
+        let tentativeCount = 0;
+        rmNames.forEach((name) => {
+          const state = managerData[name].state;
+          if (!state) return;
+          resourceCount += Object.keys(state.resources || {}).length;
+          lockCount += Object.keys(state.locks || {}).length;
+          tentativeCount += Object.keys(state.tentative || {}).length;
+        });
+        document.getElementById("metric-online").textContent = online + " / 2";
+        document.getElementById("metric-resources").textContent = resourceCount || "0";
+        document.getElementById("metric-locks").textContent = lockCount;
+        document.getElementById("metric-tentative").textContent = tentativeCount;
+      }
+
+      function setPillContent(pill, label, value) {
+        pill.replaceChildren(document.createTextNode(label + ": "), element("strong", "", value));
+      }
+
+      function renderClusterBar() {
+        const wbPill = document.getElementById("workbench-pill");
+        const mockPill = document.getElementById("mock-pill");
+        const mockDefaultPill = document.getElementById("mock-default-pill");
+        const hasWb = Boolean(workbenchStatus && workbenchStatus.ok);
+        wbPill.className = "pill " + (hasWb ? "ok" : "warn");
+        setPillContent(
+          wbPill,
+          "Workbench",
+          hasWb ? "CONNECTED" : "OFFLINE (chạy rm_workbench để điều khiển process)"
+        );
+
+        const mock = workbenchStatus && workbenchStatus.mock ? workbenchStatus.mock : null;
+        const mockOk = Boolean(mock && mock.reachable);
+        mockPill.className = "pill " + (mockOk ? "ok" : "err");
+        setPillContent(
+          mockPill,
+          "Mock Coord",
+          mockOk ? ("READY (" + ((mock.queries || []).length) + " polls)") : "OFFLINE"
+        );
+        setPillContent(
+          mockDefaultPill,
+          "Default decision",
+          escapeText(mock && mock.default_decision ? mock.default_decision : "—")
+        );
+      }
+
+      async function requestJson(url, options = {}, timeoutMs = 2500) {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const response = await fetch(url, { cache: "no-store", signal: controller.signal, ...options });
+          const text = await response.text();
+          let body = null;
+          try {
+            body = text ? JSON.parse(text) : null;
+          } catch (_) {
+            body = text;
+          }
+          return { ok: response.ok, status: response.status, body, text };
+        } finally {
+          window.clearTimeout(timer);
+        }
+      }
+
+      async function fetchDiskSnapshot(name, openBox = false) {
+        if (openBox) managerData[name].showDisk = true;
+        const wbBase = urls.WORKBENCH.replace(/\/+$/, "");
+        try {
+          const res = await requestJson(wbBase + "/workbench/disk/" + name, {}, 2500);
+          if (res.ok && res.body) {
+            managerData[name].disk = res.body;
+          }
+        } catch (_) {
+          // Workbench may be offline.
+        }
+        renderDiskBox(name);
+      }
+
+      async function refreshWorkbench() {
+        const wbBase = urls.WORKBENCH.replace(/\/+$/, "");
+        try {
+          const res = await requestJson(wbBase + "/workbench/status", {}, 2000);
+          workbenchStatus = res.ok ? res.body : null;
+        } catch (_) {
+          workbenchStatus = null;
+        }
+        renderClusterBar();
+      }
+
+      async function refreshManager(name) {
+        const baseUrl = urls[name].replace(/\/+$/, "");
+        let healthOk = false;
+        try {
+          const healthRes = await requestJson(baseUrl + "/health", {}, 1800);
+          if (!healthRes.ok) throw new Error("HTTP " + healthRes.status);
+          healthOk = true;
+          setStatus(name, healthRes.body.status === "READY" ? "READY" : "RECOVERING");
+          const [stateRes, walRes] = await Promise.all([
+            requestJson(baseUrl + "/state", {}, 1800),
+            requestJson(baseUrl + "/wal?limit=50", {}, 1800)
+          ]);
+          if (!stateRes.ok) throw new Error("state HTTP " + stateRes.status);
+          if (!walRes.ok) throw new Error("wal HTTP " + walRes.status);
+          managerData[name].state = stateRes.body;
+          managerData[name].wal = Array.isArray(walRes.body.lines) ? walRes.body.lines : [];
+          managerData[name].error = "";
+          managerData[name].lastSuccess = Date.now();
+        } catch (error) {
+          if (!healthOk) setStatus(name, "OFFLINE");
+          managerData[name].error = "Không đọc được " + name + ": " + (error && error.message ? error.message : "request failed");
+        }
+        if (managerData[name].showDisk && workbenchStatus && workbenchStatus.ok) {
+          await fetchDiskSnapshot(name, false);
+        }
+        renderManager(name);
+      }
+
+      async function pollAll() {
+        if (polling) return;
+        polling = true;
+        const refreshButton = document.getElementById("refresh-button");
+        refreshButton.disabled = true;
+        try {
+          await refreshWorkbench();
+          await Promise.all(rmNames.map(refreshManager));
+          renderSummary();
+          renderWal();
+          document.getElementById("last-updated").textContent = "Cập nhật " + new Date().toLocaleTimeString();
+        } finally {
+          polling = false;
+          refreshButton.disabled = false;
+        }
+      }
+
+      async function configureManager(name, values) {
+        const baseUrl = urls[name].replace(/\/+$/, "");
+        const res = await requestJson(baseUrl + "/chaos/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(values)
+        }, 3000);
+        if (!res.ok) {
+          throw new Error("HTTP " + res.status + (res.text ? ": " + res.text : ""));
+        }
+        addTrace("[" + name + "] Chaos updated -> " + JSON.stringify(values), "warn");
+        await pollAll();
+      }
+
+      async function workbenchAction(path, label) {
+        const wbBase = urls.WORKBENCH.replace(/\/+$/, "");
+        addTrace("[WORKBENCH] " + label + "…", "info");
+        const res = await requestJson(wbBase + path, { method: "POST" }, 20000);
+        if (!res.ok) {
+          const detail = res.body && res.body.detail ? res.body.detail : res.text;
+          addTrace("[WORKBENCH] Lỗi " + label + ": " + detail, "err");
+          throw new Error(detail || ("HTTP " + res.status));
+        }
+        addTrace("[WORKBENCH] Hoàn tất: " + label, "ok");
+        await pollAll();
+        return res.body;
+      }
+
+      async function sendMockDecision(txId, decision) {
+        const mockBase = urls.MOCK.replace(/\/+$/, "");
+        const res = await requestJson(mockBase + "/mock/decision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tx_id: txId, decision })
+        }, 3000);
+        if (!res.ok) {
+          addTrace("[MOCK] Lỗi đặt quyết định: HTTP " + res.status, "err");
+          throw new Error("Mock decision HTTP " + res.status);
+        }
+        addTrace("[MOCK] Tx " + txId + " -> " + decision, "info");
+        await refreshWorkbench();
+        return res.body;
+      }
+
+      async function setMockDefault(decision) {
+        const mockBase = urls.MOCK.replace(/\/+$/, "");
+        const res = await requestJson(mockBase + "/mock/default", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ decision })
+        }, 3000);
+        if (!res.ok) {
+          addTrace("[MOCK] Không đổi được default decision: HTTP " + res.status, "err");
+          throw new Error("Mock default HTTP " + res.status);
+        }
+        addTrace("[MOCK] Default decision = " + decision, "info");
+        await refreshWorkbench();
+        return res.body;
+      }
+
+      async function sendPrepare(name, txId, resourceId, quantity) {
+        const baseUrl = urls[name].replace(/\/+$/, "");
+        addTrace("[COORD -> " + name + "] POST /prepare tx=" + txId + " res=" + resourceId + " qty=" + quantity, "info");
+        try {
+          const res = await requestJson(baseUrl + "/prepare", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tx_id: txId, resource_id: resourceId, quantity })
+          }, 5000);
+          const lvl = res.ok && res.body && res.body.vote === "VOTE_COMMIT" ? "ok" : (res.ok ? "warn" : "err");
+          addTrace("[" + name + " -> COORD] HTTP " + res.status + " " + JSON.stringify(res.body), lvl);
+          return res;
+        } catch (err) {
+          addTrace("[" + name + "] Mất kết nối khi /prepare (" + (err.message || "closed") + ")", "err");
+          throw err;
+        } finally {
+          await sleep(150);
+          await pollAll();
+        }
+      }
+
+      async function sendDecisionRpc(name, kind, txId, { ignoreDisconnect = false } = {}) {
+        const baseUrl = urls[name].replace(/\/+$/, "");
+        const path = kind === "commit" ? "/commit" : "/abort";
+        addTrace("[COORD -> " + name + "] POST " + path + " tx=" + txId, "info");
+        try {
+          const res = await requestJson(baseUrl + path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tx_id: txId })
+          }, 5000);
+          addTrace("[" + name + " -> COORD] HTTP " + res.status + " " + JSON.stringify(res.body), res.ok ? "ok" : "err");
+          return res;
+        } catch (err) {
+          if (ignoreDisconnect) {
+            addTrace("[" + name + "] Ngắt kết nối đúng kịch bản crash (" + (err.message || "closed") + ")", "warn");
+            return null;
+          }
+          addTrace("[" + name + "] Mất kết nối khi " + path + " (" + (err.message || "closed") + ")", "err");
+          throw err;
+        } finally {
+          await sleep(220);
+          await pollAll();
+        }
+      }
+
+      async function waitForHotelState(predicate, timeoutMs = 6000) {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          await pollAll();
+          if (predicate()) return true;
+          await sleep(250);
+        }
+        return false;
+      }
+
+      function readManualInputs() {
+        return {
+          txId: document.getElementById("rpc-tx-id").value.trim() || "Tx_101",
+          airlineRes: document.getElementById("rpc-airline-res").value.trim() || "VN123",
+          hotelRes: document.getElementById("rpc-hotel-res").value.trim() || "REX_101",
+          airlineQty: Number(document.getElementById("rpc-airline-qty").value || 1),
+          hotelQty: Number(document.getElementById("rpc-hotel-qty").value || 1)
+        };
+      }
+
+      const SCENARIOS = [
+        {
+          id: 1,
+          shortTitle: "KB 1 · Happy Path",
+          title: "Kịch bản 1: Happy Path (2PC Vote, Exclusive Lock & WAL-first Commit)",
+          reason: "Pha 1 (/prepare): cả 2 RM khóa tài nguyên, ghi tạm trong tentative_buffer và fsync VOTE_COMMIT vào WAL nhưng CHƯA trừ kho thật. Pha 2 (/commit): ghi GLOBAL_COMMIT -> cập nhật DB nguyên tử -> nhả khóa.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster sạch",
+              hint: "Khởi tạo lại kho ban đầu (VN123=10, REX_101=5) và xóa WAL cũ.",
+              run: () => workbenchAction("/workbench/reset", "Reset Cluster cho KB 1")
+            },
+            {
+              label: "Bước 1: Pha 1 — Prepare Tx_101 (VN123 & REX_101)",
+              hint: "Quan sát khóa Tx_101 + Tentative 10→9 & 5→4; Available vẫn chưa đổi!",
+              run: async () => {
+                await sendPrepare("AIRLINE", "Tx_101", "VN123", 1);
+                await sendPrepare("HOTEL", "Tx_101", "REX_101", 1);
+              }
+            },
+            {
+              label: "Bước 2: Pha 2 — Global Commit Tx_101",
+              hint: "Available giảm thành 9 và 4, khóa được nhả, Applied LSN tăng lên 2.",
+              run: async () => {
+                await sendMockDecision("Tx_101", "GLOBAL_COMMIT");
+                await sendDecisionRpc("AIRLINE", "commit", "Tx_101");
+                await sendDecisionRpc("HOTEL", "commit", "Tx_101");
+              }
+            }
+          ]
+        },
+        {
+          id: 2,
+          shortTitle: "KB 2 · Rollback",
+          title: "Kịch bản 2: Business Rollback (SOLD_OUT_999 → GLOBAL_ABORT)",
+          reason: "AIRLINE đủ vé (VOTE_COMMIT) nhưng HOTEL hết phòng SOLD_OUT_999 (VOTE_ABORT). Coordinator bắt buộc phát GLOBAL_ABORT để hoàn tác AIRLINE, bảo toàn tính nguyên tử All-or-Nothing.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster sạch",
+              hint: "Đưa tồn kho về VN123=10, SOLD_OUT_999=0.",
+              run: () => workbenchAction("/workbench/reset", "Reset Cluster cho KB 2")
+            },
+            {
+              label: "Bước 1: Prepare Tx_201 (VN123 + SOLD_OUT_999)",
+              hint: "AIRLINE giữ khóa Tx_201 (10→9); HOTEL trả VOTE_ABORT (Insufficient inventory).",
+              run: async () => {
+                await sendPrepare("AIRLINE", "Tx_201", "VN123", 1);
+                await sendPrepare("HOTEL", "Tx_201", "SOLD_OUT_999", 1);
+              }
+            },
+            {
+              label: "Bước 2: Global Abort Tx_201",
+              hint: "AIRLINE hủy tentative write & nhả khóa (VN123 giữ nguyên 10); HOTEL trả ACK idempotent.",
+              run: async () => {
+                await sendMockDecision("Tx_201", "GLOBAL_ABORT");
+                await sendDecisionRpc("AIRLINE", "abort", "Tx_201");
+                await sendDecisionRpc("HOTEL", "abort", "Tx_201");
+              }
+            }
+          ]
+        },
+        {
+          id: 3,
+          shortTitle: "KB 3 · Lock Conflict",
+          title: "Kịch bản 3: Xung đột khóa No-Wait & Lock Ownership",
+          reason: "Chứng minh chính sách No-Wait (gặp khóa là VOTE_ABORT ngay) và bất biến Lock Ownership: /abort của giao dịch thua cuộc Tx_302 KHÔNG bao giờ nhả mất khóa của Tx_301.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster sạch",
+              hint: "Đảm bảo ghế cuối VJ456=1 đang trống.",
+              run: () => workbenchAction("/workbench/reset", "Reset Cluster cho KB 3")
+            },
+            {
+              label: "Bước 1: Tx_301 khóa VJ456, rồi Tx_302 tranh chấp",
+              hint: "Tx_301 nhận VOTE_COMMIT; Tx_302 lập tức nhận VOTE_ABORT (Lock Conflict).",
+              run: async () => {
+                await sendPrepare("AIRLINE", "Tx_301", "VJ456", 1);
+                await sendPrepare("AIRLINE", "Tx_302", "VJ456", 1);
+              }
+            },
+            {
+              label: "Bước 2: Abort Tx_302 (Kiểm tra khóa Tx_301 còn nguyên)",
+              hint: "Nhìn AIRLINE: Lock owner của VJ456 VẪN LÀ Tx_301!",
+              run: () => sendDecisionRpc("AIRLINE", "abort", "Tx_302")
+            },
+            {
+              label: "Bước 3: Abort Tx_301 để dọn sạch khóa",
+              hint: "Đúng chủ khóa Tx_301 mới nhả được khóa VJ456.",
+              run: () => sendDecisionRpc("AIRLINE", "abort", "Tx_301")
+            }
+          ]
+        },
+        {
+          id: 4,
+          shortTitle: "KB 4 · Crash READY",
+          title: "Kịch bản 4: Sập ở READY & Phục hồi 2 pha (Blocking 2PC)",
+          reason: "HOTEL sập ngay sau khi trả VOTE_COMMIT. Khi khởi động lại, Pha 1 khôi phục khóa từ WAL (không tự ý commit/abort); Pha 2 hỏi Mock Coordinator (WAITING) nên tiếp tục giữ khóa chặn giao dịch mới cho tới khi có quyết định.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster (Mock default = WAITING)",
+              hint: "Đặt môi trường sạch và Mock Coordinator trả WAITING.",
+              run: async () => {
+                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 4");
+                await setMockDefault("WAITING");
+              }
+            },
+            {
+              label: "Bước 1: Bật crash_after_vote_reply & Prepare Tx_401 trên HOTEL",
+              hint: "HOTEL trả VOTE_COMMIT rồi os._exit(1) -> Badge HOTEL chuyển OFFLINE.",
+              run: async () => {
+                await configureManager("HOTEL", { crash_after_vote_reply: true });
+                await sendPrepare("HOTEL", "Tx_401", "REX_101", 1);
+                await sleep(300);
+                await pollAll();
+              }
+            },
+            {
+              label: "Bước 2: Restart HOTEL & thử Tx_401_conflict khi đang WAITING",
+              hint: "HOTEL lên READY và vẫn giữ khóa Tx_401! Tx mới đụng REX_101 bị Lock Conflict.",
+              run: async () => {
+                await workbenchAction("/workbench/process/HOTEL/restart", "Restart HOTEL sau crash READY");
+                await sleep(1200);
+                await sendPrepare("HOTEL", "Tx_401_conflict", "REX_101", 1);
+              }
+            },
+            {
+              label: "Bước 3: Cấp GLOBAL_COMMIT ở Mock (KHÔNG gọi /commit)",
+              hint: "Luồng nền Pha 2 của HOTEL tự nhận quyết định, trừ REX_101 còn 4 và nhả khóa!",
+              run: async () => {
+                await sendMockDecision("Tx_401", "GLOBAL_COMMIT");
+                const done = await waitForHotelState(() => {
+                  const st = managerData.HOTEL.state;
+                  return st && !st.locks.REX_101 && st.resources.REX_101.available === 4;
+                }, 5000);
+                addTrace(done ? "[DEMO] Pha 2 của HOTEL đã tự động commit Tx_401!" : "[DEMO] Chờ Pha 2 quá hạn", done ? "ok" : "warn");
+              }
+            }
+          ]
+        },
+        {
+          id: 5,
+          shortTitle: "KB 5 · LSN REDO",
+          title: "Kịch bản 5: Crash sau Commit Log & LSN REDO Idempotent",
+          reason: "HOTEL sập sau khi fsync GLOBAL_COMMIT vào WAL nhưng trước khi os.replace file DB. File đĩa chứng minh DB chưa đổi; khi Restart, Pha 1 REDO đúng 1 lần theo lsn > applied_lsn; gửi lại /commit không trừ thêm.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster & Prepare Tx_501 trên HOTEL",
+              hint: "Chuẩn bị sẵn Tx_501 giữ khóa REX_101 (5 → 4).",
+              run: async () => {
+                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 5");
+                await sendPrepare("HOTEL", "Tx_501", "REX_101", 1);
+              }
+            },
+            {
+              label: "Bước 1: Bật crash_after_commit_log & Commit Tx_501 (Sập giữa WAL và DB)",
+              hint: "Mở khung File đĩa của HOTEL: DB vẫn ghi REX_101=5 dù WAL đã có GLOBAL_COMMIT!",
+              run: async () => {
+                await configureManager("HOTEL", { crash_after_commit_log: true });
+                await sendDecisionRpc("HOTEL", "commit", "Tx_501", { ignoreDisconnect: true });
+                await fetchDiskSnapshot("HOTEL", true);
+                renderManager("HOTEL");
+              }
+            },
+            {
+              label: "Bước 2: Restart HOTEL (Kích hoạt LSN REDO Pha 1)",
+              hint: "HOTEL tự REDO: REX_101 chuyển từ 5 → 4, Applied LSN tăng lên 2.",
+              run: async () => {
+                await workbenchAction("/workbench/process/HOTEL/restart", "Restart HOTEL để chạy LSN REDO");
+                await fetchDiskSnapshot("HOTEL", true);
+              }
+            },
+            {
+              label: "Bước 3: Gửi lại /commit lần 2 (Chứng minh Idempotent)",
+              hint: "Trả 200 ACK (Already committed), REX_101 vẫn giữ ở 4, không trừ thành 3!",
+              run: () => sendDecisionRpc("HOTEL", "commit", "Tx_501")
+            }
+          ]
+        },
+        {
+          id: 6,
+          shortTitle: "KB 6 · 504 & 409",
+          title: "Kịch bản 6: Drop Response (504), Idempotency & HTTP 409",
+          reason: "Chứng minh mất gói tin trả lời (HTTP 504) và retry của Coordinator không làm trừ kho 2 lần; đồng thời kiểm tra HTTP 409 khi tái sử dụng tx_id sai tham số hoặc commit giao dịch đã abort.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster & Prepare Tx_601 trên HOTEL",
+              hint: "Chuẩn bị Tx_601 trên REX_101 (5 → 4).",
+              run: async () => {
+                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 6");
+                await sendPrepare("HOTEL", "Tx_601", "REX_101", 1);
+              }
+            },
+            {
+              label: "Bước 1: Bật drop_response -> Commit trả 504 -> Retry trả 200",
+              hint: "Lần 1 trả HTTP 504 nhưng WAL đã ghi; lần 2 trả ACK không trừ đôi (REX_101=4).",
+              run: async () => {
+                await configureManager("HOTEL", { drop_response: true });
+                await sendDecisionRpc("HOTEL", "commit", "Tx_601");
+                await sendDecisionRpc("HOTEL", "commit", "Tx_601");
+              }
+            },
+            {
+              label: "Bước 2: Kiểm tra 409 Conflict & Presumed Abort",
+              hint: "Prepare lại Tx_601 khác qty -> 409; Commit 'missing' -> 409; Abort 'missing' -> 200 ACK.",
+              run: async () => {
+                await sendPrepare("HOTEL", "Tx_601", "REX_101", 2);
+                await sendDecisionRpc("HOTEL", "commit", "missing");
+                await sendDecisionRpc("HOTEL", "abort", "missing");
+              }
+            }
+          ]
+        },
+        {
+          id: 7,
+          shortTitle: "KB 7 · Torn WAL",
+          title: "Kịch bản 7: Cắt đuôi WAL bị ghi dở (Torn WAL Tail Repair)",
+          reason: "Mô phỏng mất điện giữa chừng khi ghi dòng JSON cuối cùng vào WAL. Khi restart, Pha 1 phát hiện dòng cuối lỗi và cắt bỏ an toàn (truncate + fsync) mà không làm hỏng dữ liệu đã commit.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster & Commit Tx_701 trên AIRLINE",
+              hint: "Commit hợp lệ để tạo DB VN123=9 và WAL sạch.",
+              run: async () => {
+                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 7");
+                await sendPrepare("AIRLINE", "Tx_701", "VN123", 1);
+                await sendDecisionRpc("AIRLINE", "commit", "Tx_701");
+              }
+            },
+            {
+              label: "Bước 1: Chèn dòng JSON cụt vào cuối AIRLINE_wal.log",
+              hint: "Mở File đĩa AIRLINE thấy cảnh báo 'PHÁT HIỆN DÒNG CUỐI BỊ GHI DỞ!'.",
+              run: async () => {
+                await workbenchAction("/workbench/torn-wal/AIRLINE", "Tiêm torn WAL tail vào AIRLINE");
+                await fetchDiskSnapshot("AIRLINE", true);
+                renderManager("AIRLINE");
+              }
+            },
+            {
+              label: "Bước 2: Restart AIRLINE để tự sửa WAL",
+              hint: "AIRLINE khởi động sạch, cắt bỏ lsn=999 lỗi, VN123 vẫn là 9.",
+              run: async () => {
+                await workbenchAction("/workbench/process/AIRLINE/restart", "Restart AIRLINE sửa torn tail");
+                await fetchDiskSnapshot("AIRLINE", true);
+              }
+            }
+          ]
+        },
+        {
+          id: 8,
+          shortTitle: "KB 8 · Concurrent",
+          title: "Kịch bản 8: Tranh chấp đồng thời 8 luồng (Concurrent Prepare)",
+          reason: "Đặt delay_ms=150 (ngủ ngoài RLock) rồi bắn đồng thời 8 request POST /prepare vào ghế cuối VJ456. Chỉ duy nhất 1 giao dịch thắng khóa (VOTE_COMMIT), 7 giao dịch còn lại nhận Lock Conflict.",
+          steps: [
+            {
+              label: "Bước 0: Reset Cluster & Đặt delay_ms=150 trên AIRLINE",
+              hint: "Đủ chậm để quan sát khóa mà không làm đơ /state hay /health.",
+              run: async () => {
+                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 8");
+                await configureManager("AIRLINE", { delay_ms: 150 });
+              }
+            },
+            {
+              label: "Bước 1: Bắn đồng thời 8 request vào VJ456",
+              hint: "Xem Trace Log: đúng 1 VOTE_COMMIT và 7 VOTE_ABORT (Lock Conflict).",
+              run: async () => {
+                const calls = Array.from({ length: 8 }, (_, idx) => {
+                  const tx = "Tx_80" + idx;
+                  return requestJson(urls.AIRLINE.replace(/\/+$/, "") + "/prepare", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ tx_id: tx, resource_id: "VJ456", quantity: 1 })
+                  }, 6000).then((res) => ({ tx, res }));
+                });
+                const results = await Promise.all(calls);
+                const winners = results.filter((item) => item.res.body && item.res.body.vote === "VOTE_COMMIT");
+                const conflicts = results.filter((item) => item.res.body && item.res.body.reason === "Lock Conflict");
+                addTrace("[STRESS] Kết quả 8 luồng: " + winners.length + " VOTE_COMMIT (" + (winners[0] ? winners[0].tx : "?") + "), " + conflicts.length + " Lock Conflict!", winners.length === 1 && conflicts.length === 7 ? "ok" : "err");
+                if (winners[0]) {
+                  document.getElementById("rpc-tx-id").value = winners[0].tx;
+                }
+                await pollAll();
+              }
+            },
+            {
+              label: "Bước 2: Abort giao dịch thắng & Reset delay_ms=0",
+              hint: "Trả VJ456 về trạng thái Unlocked, sạch 1 ghế.",
+              run: async () => {
+                const st = managerData.AIRLINE.state;
+                const winner = st && st.locks ? st.locks.VJ456 : null;
+                if (winner) {
+                  await sendDecisionRpc("AIRLINE", "abort", winner);
+                }
+                await configureManager("AIRLINE", { delay_ms: 0 });
+              }
+            }
+          ]
+        }
+      ];
+
+      function renderScenarios() {
+        const tabs = document.getElementById("scenario-tabs");
+        tabs.replaceChildren();
+        SCENARIOS.forEach((sc) => {
+          const btn = element("button", "button small" + (sc.id === activeScenarioId ? " active" : ""), sc.shortTitle);
+          btn.type = "button";
+          btn.disabled = scenarioRunning;
+          btn.addEventListener("click", () => {
+            activeScenarioId = sc.id;
+            renderScenarios();
+          });
+          tabs.append(btn);
+        });
+
+        const scenario = SCENARIOS.find((s) => s.id === activeScenarioId) || SCENARIOS[0];
+        const brief = document.getElementById("scenario-brief");
+        brief.replaceChildren();
+        const titleRow = element("div", "scenario-title-row");
+        titleRow.append(element("h4", "", scenario.title));
+        brief.append(titleRow, element("div", "scenario-reason", scenario.reason));
+
+        const list = document.getElementById("scenario-steps");
+        list.replaceChildren();
+        const progress = stepStates[scenario.id] || {};
+        scenario.steps.forEach((step, idx) => {
+          const done = Boolean(progress[idx]);
+          const item = element("div", "step-item" + (done ? " done" : ""));
+          const info = element("div", "step-info");
+          info.append(element("strong", "", (done ? "✓ " : "") + step.label), element("span", "", step.hint));
+          const runBtn = element("button", "button small" + (done ? "" : " primary"), done ? "Chạy lại" : "Chạy bước này");
+          runBtn.type = "button";
+          runBtn.disabled = scenarioRunning;
+          runBtn.addEventListener("click", async () => {
+            if (scenarioRunning) return;
+            runBtn.disabled = true;
+            item.classList.add("active");
+            try {
+              await step.run();
+              stepStates[scenario.id] = { ...(stepStates[scenario.id] || {}), [idx]: true };
+            } catch (err) {
+              addTrace("[DEMO] Lỗi ở '" + step.label + "': " + (err && err.message ? err.message : "failed"), "err");
+            } finally {
+              renderScenarios();
+            }
+          });
+          item.append(info, runBtn);
+          list.append(item);
+        });
+      }
+
+      async function autoRunScenario() {
+        if (scenarioRunning) return;
+        const scenario = SCENARIOS.find((s) => s.id === activeScenarioId) || SCENARIOS[0];
+        scenarioRunning = true;
+        scenarioAbortRequested = false;
+        stepStates[scenario.id] = {};
+        document.getElementById("btn-scenario-autorun").disabled = true;
+        document.getElementById("btn-scenario-stop").disabled = false;
+        renderScenarios();
+        addTrace("=== Bắt đầu tự chạy: " + scenario.title + " ===", "info");
+        try {
+          for (let idx = 0; idx < scenario.steps.length; idx++) {
+            if (scenarioAbortRequested) {
+              addTrace("[DEMO] Đã dừng kịch bản theo yêu cầu.", "warn");
+              break;
+            }
+            const step = scenario.steps[idx];
+            addTrace("[STEP] " + step.label, "info");
+            await step.run();
+            stepStates[scenario.id][idx] = true;
+            renderScenarios();
+            if (idx < scenario.steps.length - 1) {
+              await sleep(1100);
+            }
+          }
+          if (!scenarioAbortRequested) {
+            addTrace("=== Hoàn thành " + scenario.shortTitle + " ===", "ok");
+          }
+        } catch (err) {
+          addTrace("[DEMO] Kịch bản dừng do lỗi: " + (err && err.message ? err.message : "failed"), "err");
+        } finally {
+          scenarioRunning = false;
+          scenarioAbortRequested = false;
+          document.getElementById("btn-scenario-autorun").disabled = false;
+          document.getElementById("btn-scenario-stop").disabled = true;
+          renderScenarios();
+        }
+      }
+
+      managerGrid.addEventListener("click", async (event) => {
+        const procBtn = event.target.closest("button[data-proc-action]");
+        if (procBtn) {
+          const name = procBtn.closest(".panel").id.replace("manager-", "");
+          const action = procBtn.dataset.procAction;
+          procBtn.disabled = true;
+          try {
+            await workbenchAction("/workbench/process/" + name + "/" + action, action.toUpperCase() + " " + name);
+          } catch (err) {
+            managerData[name].error = "Không " + action + " được " + name + ": " + err.message;
+            renderManager(name);
+          } finally {
+            procBtn.disabled = false;
+          }
+          return;
+        }
+
+        const diskBtn = event.target.closest("button[data-disk-action]");
+        if (diskBtn) {
+          const name = diskBtn.closest(".panel").id.replace("manager-", "");
+          managerData[name].showDisk = !managerData[name].showDisk;
+          if (managerData[name].showDisk) {
+            await fetchDiskSnapshot(name, true);
+          }
+          renderDiskBox(name);
+          return;
+        }
+
+        const button = event.target.closest("button[data-action]");
+        if (!button) return;
+        const name = button.closest(".panel").id.replace("manager-", "");
+        const action = button.dataset.action;
+        try {
+          if (action === "reset") {
+            await configureManager(name, {
+              crash_before_vote: false,
+              crash_after_vote_log: false,
+              crash_after_vote_reply: false,
+              crash_after_commit_log: false,
+              drop_response: false,
+              delay_ms: 0
+            });
+            return;
+          }
+          if (action === "delay") {
+            const value = window.prompt("Nhập delay_ms (phải nhỏ hơn coordinator_timeout 5000ms khi demo):", "1500");
+            if (value === null) return;
+            const delay = Number(value);
+            if (!Number.isInteger(delay) || delay < 0) {
+              window.alert("delay_ms phải là số nguyên không âm.");
+              return;
+            }
+            await configureManager(name, { delay_ms: delay });
+            return;
+          }
+          if (!window.confirm("Bật " + action + " trên " + name + "? Cờ one-shot sẽ bắn ở request kế tiếp.")) return;
+          await configureManager(name, { [action]: true });
+        } catch (error) {
+          managerData[name].error = "Không cập nhật được chaos config: " + (error && error.message ? error.message : "request failed");
+          renderManager(name);
+        }
+      });
+
+      document.getElementById("btn-reset-cluster").addEventListener("click", () => {
+        workbenchAction("/workbench/reset", "Reset toàn bộ Cluster").catch(() => {});
+      });
+      document.getElementById("btn-mock-default-wait").addEventListener("click", () => setMockDefault("WAITING").catch(() => {}));
+      document.getElementById("btn-mock-default-commit").addEventListener("click", () => setMockDefault("GLOBAL_COMMIT").catch(() => {}));
+      document.getElementById("btn-mock-default-abort").addEventListener("click", () => setMockDefault("GLOBAL_ABORT").catch(() => {}));
+      document.getElementById("btn-mock-restart").addEventListener("click", () => workbenchAction("/workbench/process/MOCK/restart", "Restart MOCK").catch(() => {}));
+      document.getElementById("btn-mock-kill").addEventListener("click", () => workbenchAction("/workbench/process/MOCK/kill", "Kill MOCK").catch(() => {}));
+
+      document.getElementById("btn-next-tx").addEventListener("click", () => {
+        document.getElementById("rpc-tx-id").value = "Tx_" + txCounter++;
+      });
+      document.getElementById("btn-quick-soldout").addEventListener("click", () => {
+        document.getElementById("rpc-hotel-res").value = "SOLD_OUT_999";
+      });
+      document.getElementById("btn-prep-airline").addEventListener("click", () => {
+        const v = readManualInputs();
+        sendPrepare("AIRLINE", v.txId, v.airlineRes, v.airlineQty).catch(() => {});
+      });
+      document.getElementById("btn-prep-hotel").addEventListener("click", () => {
+        const v = readManualInputs();
+        sendPrepare("HOTEL", v.txId, v.hotelRes, v.hotelQty).catch(() => {});
+      });
+      document.getElementById("btn-prep-both").addEventListener("click", async () => {
+        const v = readManualInputs();
+        await sendPrepare("AIRLINE", v.txId, v.airlineRes, v.airlineQty).catch(() => {});
+        await sendPrepare("HOTEL", v.txId, v.hotelRes, v.hotelQty).catch(() => {});
+      });
+      document.getElementById("btn-commit-airline").addEventListener("click", () => {
+        const v = readManualInputs();
+        sendDecisionRpc("AIRLINE", "commit", v.txId).catch(() => {});
+      });
+      document.getElementById("btn-commit-hotel").addEventListener("click", () => {
+        const v = readManualInputs();
+        sendDecisionRpc("HOTEL", "commit", v.txId).catch(() => {});
+      });
+      document.getElementById("btn-commit-both").addEventListener("click", async () => {
+        const v = readManualInputs();
+        await sendMockDecision(v.txId, "GLOBAL_COMMIT").catch(() => {});
+        await sendDecisionRpc("AIRLINE", "commit", v.txId).catch(() => {});
+        await sendDecisionRpc("HOTEL", "commit", v.txId).catch(() => {});
+      });
+      document.getElementById("btn-abort-airline").addEventListener("click", () => {
+        const v = readManualInputs();
+        sendDecisionRpc("AIRLINE", "abort", v.txId).catch(() => {});
+      });
+      document.getElementById("btn-abort-hotel").addEventListener("click", () => {
+        const v = readManualInputs();
+        sendDecisionRpc("HOTEL", "abort", v.txId).catch(() => {});
+      });
+      document.getElementById("btn-abort-both").addEventListener("click", async () => {
+        const v = readManualInputs();
+        await sendMockDecision(v.txId, "GLOBAL_ABORT").catch(() => {});
+        await sendDecisionRpc("AIRLINE", "abort", v.txId).catch(() => {});
+        await sendDecisionRpc("HOTEL", "abort", v.txId).catch(() => {});
+      });
+      document.getElementById("btn-mock-tx-wait").addEventListener("click", () => {
+        sendMockDecision(readManualInputs().txId, "WAITING").catch(() => {});
+      });
+      document.getElementById("btn-mock-tx-commit").addEventListener("click", () => {
+        sendMockDecision(readManualInputs().txId, "GLOBAL_COMMIT").catch(() => {});
+      });
+      document.getElementById("btn-mock-tx-abort").addEventListener("click", () => {
+        sendMockDecision(readManualInputs().txId, "GLOBAL_ABORT").catch(() => {});
+      });
+      document.getElementById("btn-mock-queries").addEventListener("click", async () => {
+        const mockBase = urls.MOCK.replace(/\/+$/, "");
+        const res = await requestJson(mockBase + "/mock/queries", {}, 2500).catch(() => null);
+        if (!res || !res.ok) {
+          addTrace("[MOCK] Không đọc được /mock/queries", "err");
+          return;
+        }
+        const rows = (res.body.queries || []).slice(-5);
+        addTrace("[MOCK QUERIES] Tổng " + (res.body.queries || []).length + " lượt poll; 5 lượt cuối: " + JSON.stringify(rows), "info");
+      });
+      document.getElementById("btn-dup-prepare").addEventListener("click", () => {
+        const v = readManualInputs();
+        const target = document.getElementById("rpc-edge-target").value;
+        const res = target === "HOTEL" ? v.hotelRes : v.airlineRes;
+        const qty = target === "HOTEL" ? v.hotelQty : v.airlineQty;
+        sendPrepare(target, v.txId, res, qty).catch(() => {});
+      });
+      document.getElementById("btn-conflict-409").addEventListener("click", () => {
+        const v = readManualInputs();
+        const target = document.getElementById("rpc-edge-target").value;
+        const res = target === "HOTEL" ? v.hotelRes : v.airlineRes;
+        const qty = target === "HOTEL" ? v.hotelQty : v.airlineQty;
+        sendPrepare(target, v.txId, res, qty + 1).catch(() => {});
+      });
+      document.getElementById("btn-recommit").addEventListener("click", () => {
+        const v = readManualInputs();
+        const target = document.getElementById("rpc-edge-target").value;
+        sendDecisionRpc(target, "commit", v.txId).catch(() => {});
+      });
+
+      document.getElementById("btn-scenario-autorun").addEventListener("click", autoRunScenario);
+      document.getElementById("btn-scenario-stop").addEventListener("click", () => {
+        scenarioAbortRequested = true;
+      });
+      document.getElementById("btn-clear-trace").addEventListener("click", () => {
+        document.getElementById("rpc-trace").replaceChildren();
+      });
+
+      document.getElementById("connection-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        urls.AIRLINE = document.getElementById("airline-url").value.trim();
+        urls.HOTEL = document.getElementById("hotel-url").value.trim();
+        urls.MOCK = document.getElementById("mock-url").value.trim();
+        urls.WORKBENCH = document.getElementById("workbench-url").value.trim();
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(urls));
+        } catch (_) {
+          // Ignore storage failures.
+        }
+        pollAll();
+      });
+
+      document.getElementById("refresh-button").addEventListener("click", pollAll);
+
+      document.querySelectorAll('[role="tab"]').forEach((tab) => {
+        tab.addEventListener("click", () => {
+          document.querySelectorAll('[role="tab"]').forEach((item) => {
+            const selected = item === tab;
+            item.setAttribute("aria-selected", String(selected));
+            item.tabIndex = selected ? 0 : -1;
+            document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
+          });
+        });
+      });
+
+      renderScenarios();
+      pollAll();
+      window.setInterval(pollAll, 1500);
+    }());
+  </script>
+</body>
+</html>

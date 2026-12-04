@@ -1,12 +1,32 @@
 # Student 2 standalone demo
 
-Student 2 can demonstrate both Resource Managers without the project Coordinator
-or Student 3's client/supervisor. Python 3.10+ and the packages in
-`requirements.txt` are required.
+Student 2 can demonstrate both Resource Managers (`AIRLINE` and `HOTEL`) without Student 1's Coordinator or Student 3's client/supervisor. Python 3.10+ and the packages in `requirements.txt` are required.
 
-## Run the automated standalone scenarios
+## 1. Demo 100% on the Dashboard (Recommended)
 
-From the repository root:
+Run **one single command** from the repository root:
+
+```powershell
+python -m rm_tools.rm_workbench
+```
+
+This starts:
+- `rm_tools.mock_coord` on port `8000` (default decision: `WAITING`)
+- `resource_managers.rm_server --name AIRLINE --port 8001`
+- `resource_managers.rm_server --name HOTEL --port 8002`
+- The Student 2 Demo Workbench server on `http://127.0.0.1:8005/` and automatically opens `client_chaos/dashboard/index.html` in your browser.
+
+Inside the **Student 2 · Resource Managers** tab you can drive the entire demo using buttons only (no terminal commands needed during the presentation):
+- **Process & Cluster Controls:** `Reset Cluster`, `Start / Restart / Kill` per RM (`AIRLINE`, `HOTEL`, `MOCK`), and `Default: WAITING / COMMIT / ABORT`.
+- **Guided Demo Scenarios (1 → 8):** Choose any scenario (`KB 1 · Happy Path` through `KB 8 · Concurrent`) and either click each step one by one while explaining to the instructor, or click **`▶ Tự chạy kịch bản`** to watch the full scenario execute automatically with live trace logs.
+- **Manual Simulated Coordinator (2PC RPC):** Enter or auto-increment `Tx ID`, select resources (`VN123`, `VJ456`, `REX_101`, `SOLD_OUT_999`), and manually click `Prepare`, `Commit`, `Abort`, `Decision: WAITING/COMMIT/ABORT`, `Prepare Trùng`, `Prepare Khác Qty (409)`, or `Commit Lại (Idempotent)`.
+- **Disk Storage Inspector (`Xem file đĩa (DB/WAL)`):** Inspect `*_db.json` and `*_wal.log` directly from disk even when an RM is `OFFLINE` (for proving Scenario 5 `crash_after_commit_log` before restart and Scenario 7 torn WAL tail).
+
+> Only **Student 2 · Resource Managers** is active; the Coordinator (Student 1) and Client/Chaos (Student 3) tabs remain integration placeholders and send no requests. You can also open `client_chaos/dashboard/index.html` directly without `rm_workbench`: RM polling and chaos buttons still work against `:8001` / `:8002`.
+
+## 2. Run the automated CLI scenarios
+
+From the repository root (stop `rm_workbench` or other servers on ports `8000–8002` first):
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -23,7 +43,7 @@ only the two RM services in `docker-compose.yml`:
 python -m rm_tools.rm_demo --docker
 ```
 
-## Manual demo (PowerShell)
+## 3. Manual terminal demo (PowerShell)
 
 Start three terminals from the repository root. The mock Coordinator is
 deliberately separate from the RMs:

@@ -84,12 +84,16 @@ distributed-travel-2pc/
 │   ├── rm_wal.py                    (LSN WAL, torn-tail truncation, fsync, atomic os.replace)
 │   ├── rm_engine.py                 (participant FSM, locks, tentative writes, 2-phase recovery)
 │   └── rm_server.py                 (sync FastAPI endpoints, --name / --port)
+├── rm_tools/                        (Student 2 – standalone demo tooling, no other module needed)
+│   ├── mock_coord.py                (controllable mock Coordinator: /transaction_status)
+│   ├── rm_demo.py                   (plays Coordinator + supervisor, runs RM scenarios with assertions)
+│   └── rm_workbench.py              (optional 1-command launcher for 100%-dashboard solo demo)
 ├── client_chaos/                    (Student 3 – client, chaos, supervisor, report lead)
 │   ├── rpc_client.py                (concurrent bookings with UUID idempotency tokens)
 │   ├── chaos_injector.py            (RM and Coordinator fault injection)
 │   ├── supervisor.py                (module: start/kill/restart/wait_ready + light CLI)
 │   ├── demo_scenarios.py            (runs all 6 scenarios with automatic assertions)
-│   └── dashboard/index.html         (optional live monitor: health, locks, WAL, chaos buttons; see 8.1)
+│   └── dashboard/index.html         (single three-tab dashboard; Student 2 RM tab is standalone; see 8.1)
 ├── storage/                         (runtime files, git-ignored / file runtime, không commit)
 ├── tests/                           (standalone mock tests per module)
 └── docs/                            (design report, sample traces)
@@ -98,7 +102,7 @@ distributed-travel-2pc/
 | Member / Thành viên | Module | Main responsibilities / Trách nhiệm chính |
 |---|---|---|
 | Student 1 | Coordinator | `begin_transaction` / `end_transaction` / `abort_transaction`, 2PC coordinator, coordinator WAL, recovery, idempotent `/book`, decision retry, `/health`, Coordinator chaos hooks. **VI:** các hàm nguyên thủy giao dịch, coordinator 2PC, WAL, phục hồi, `/book` idempotent, gửi lại quyết định, chaos của Coordinator |
-| Student 2 | Resource Managers | Locks, tentative writes, WAL with LSN, REDO, two-phase recovery, RM chaos hooks. **VI:** khóa, ghi tạm, WAL có LSN, REDO, phục hồi 2 pha, chaos của RM |
+| Student 2 | Resource Managers | Locks, tentative writes, WAL with LSN, REDO, two-phase recovery, RM chaos hooks, standalone demo tools, and the Resource Managers tab in the shared dashboard. **VI:** khóa, ghi tạm, WAL có LSN, REDO, phục hồi 2 pha, chaos của RM, công cụ demo độc lập và tab Resource Managers trong dashboard chung |
 | Student 3 | Client / Chaos / Supervisor | Concurrent client, fault injection, process supervisor, scenario runner, design report lead, dashboard. **VI:** client đồng thời, chèn lỗi, supervisor, chạy kịch bản, dashboard, phụ trách báo cáo |
 
 ---
@@ -498,18 +502,18 @@ Log prefixes are fixed: `[COORD]`, `[AIRLINE]`, `[HOTEL]`, `[SYSTEM]`. / Tiền 
 
 ### 8.1 Dashboard demo / Demo các kịch bản bằng Dashboard
 
-`client_chaos/dashboard/index.html` is an **optional** live monitor (it changes nothing in the protocol). It polls every second and shows, for both RMs: health badge (`READY` / `RECOVERING` / `OFFLINE`), inventory with the lock holder, tentative (uncommitted) writes, armed chaos flags, and a **merged WAL trace** of Airline + Hotel. It also shows the Coordinator's health badge. Offline panels stay on screen, dimmed, with their last known data.
-**VI:** `client_chaos/dashboard/index.html` là màn hình theo dõi trực tiếp **tùy chọn** (không ảnh hưởng giao thức). Cập nhật mỗi giây, hiển thị với từng RM: trạng thái health (`READY` / `RECOVERING` / `OFFLINE`), tồn kho kèm chủ khóa, các ghi tạm chưa commit, cờ chaos đang bật, cùng **trace WAL gộp** của Airline và Hotel; thêm huy hiệu health của Coordinator. Panel bị sập vẫn hiện (mờ) với dữ liệu cuối cùng.
+`client_chaos/dashboard/index.html` is one optional three-tab file. The **Student 2 · Resource Managers** tab is implemented in this scope: it independently polls the two RMs and displays health, inventory, lock owners, tentative writes, chaos flags and a merged RM WAL trace. An unavailable RM affects only its own panel; the tab does not call the Coordinator. The Coordinator and Client/Chaos tabs are integration placeholders and currently send no requests.
+**VI:** `client_chaos/dashboard/index.html` là một file tùy chọn có ba tab. Trong phạm vi này, tab **Student 2 · Resource Managers** đã hoạt động: poll độc lập hai RM và hiển thị health, tồn kho, chủ khóa, ghi tạm, cờ chaos và WAL gộp. Một RM bị lỗi chỉ ảnh hưởng panel của chính nó; tab không gọi Coordinator. Tab Coordinator và Client/Chaos là khung chờ tích hợp, hiện không gửi request.
 
-**How to open / Cách mở:** open the file directly in a browser (double-click, no web server needed). Set the three URLs in the header if you are not on `localhost`.
+**How to open / Cách mở:** open the file directly in a browser. Configure the Airline and Hotel URLs in the form if needed. The implemented tab uses `GET /health`, `GET /state`, `GET /wal`, and `POST /chaos/config`.
 
 **Requirements / Yêu cầu:**
 
-* All RMs **and** the Coordinator must enable CORS for `GET` and `POST` (FastAPI `CORSMiddleware`, `allow_origins=["*"]`), otherwise the browser blocks the calls and every badge shows `OFFLINE`. / RM **và** Coordinator phải bật CORS cho `GET` và `POST`, nếu không trình duyệt chặn và mọi huy hiệu đều `OFFLINE`.
+* The implemented Student 2 tab requires CORS only on both RMs; the RM servers already allow `GET` and `POST` from the dashboard. Coordinator CORS is not needed until its tab is integrated. / Tab Student 2 chỉ cần CORS trên hai RM; RM đã cho phép `GET` và `POST` từ dashboard. Chưa cần CORS Coordinator cho đến khi tích hợp tab tương ứng.
 * Locks last only milliseconds in a fast run. Before Scenarios 1–3, Student 3 sets `delay_ms` (for example `1500`, always **below** `coordinator_timeout`) on the RMs via `chaos_injector.py`, so locks and tentative writes stay visible for a few polls. / Khóa chỉ tồn tại vài mili-giây khi chạy nhanh. Trước Scenario 1–3, Student 3 đặt `delay_ms` (ví dụ `1500`, luôn **nhỏ hơn** `coordinator_timeout`) cho các RM qua `chaos_injector.py` để khóa và ghi tạm còn hiện được vài nhịp poll.
 * The chaos buttons on each RM panel arm **one-shot** flags (`crash_before_vote`, `crash_after_vote_log`, `crash_after_vote_reply`, `crash_after_commit_log`, `drop_response`) and ask for confirmation; "reset all" clears them. Coordinator flags (`crash_after_votes_collected`, `crash_after_decision_log`) are armed with `chaos_injector.py`. Killing and restarting a process is done with the Supervisor (or `docker compose kill/start`), not from the browser. / Các nút chaos trên panel RM bật cờ **one-shot** và hỏi xác nhận; "reset all" xóa cờ. Cờ của Coordinator bật bằng `chaos_injector.py`. Kill và restart tiến trình dùng Supervisor (hoặc `docker compose kill/start`), không làm từ trình duyệt.
 
-**What the dashboard should show in each scenario / Dashboard cần hiển thị gì ở từng kịch bản:**
+**RM evidence in the scenarios / Bằng chứng RM trong các kịch bản:**
 
 | # | Who drives / Ai điều khiển | What to look at on the dashboard / Cần nhìn gì | Expected result / Kết quả kỳ vọng |
 |---|---|---|---|
@@ -518,10 +522,34 @@ Log prefixes are fixed: `[COORD]`, `[AIRLINE]`, `[HOTEL]`, `[SYSTEM]`. / Tiền 
 | 3 | Student 3 (two concurrent `/book`) | `VJ456` locked by `Tx_101`; the trace shows `Tx_102` `VOTE_ABORT` (`Lock Conflict`) on Airline, then Tx_102's abort | `Tx_101`'s lock **stays** after Tx_102's abort; `VJ456` ends at 0 |
 | 4 | Student 3 arms the Hotel flag `crash_after_vote_reply`, Student 2 narrates | Hotel badge turns **OFFLINE**; after restart it is briefly `RECOVERING`, then `READY`; `REX_101` is still **locked by Tx_x** with its tentative write (rebuilt from the WAL) | After the Coordinator's decision the lock disappears; `available` drops by 1 on commit, unchanged on abort. Also run `crash_after_vote_log`: the Coordinator aborts, and the recovered lock is released with `GLOBAL_ABORT` |
 | 5 | Student 3 arms Hotel `crash_after_commit_log`, Student 2 narrates | Hotel goes **OFFLINE**; its last trace line is already `GLOBAL_COMMIT`, but `available` is not yet reduced; after restart `available` drops by exactly 1 | LSN REDO applied once; a re-sent `/commit` leaves the value unchanged |
-| 6 | Student 3 arms the Coordinator flag and kills it, Student 1 narrates | Coordinator badge **OFFLINE**; both RM panels remain `READY` with locks and tentative writes held; a conflicting booking appears as `VOTE_ABORT` (`Lock Conflict`) | After the Coordinator restarts: decision lines (`GLOBAL_COMMIT` or `GLOBAL_ABORT`) appear in the trace, locks vanish, Coordinator badge back to `READY` |
+| 6 | Student 3 arms the Coordinator flag and kills it, Student 1 narrates | Coordinator tab is still a placeholder; use Coordinator logs/status separately. RM panels can still show their participant locks and WAL | Dashboard does not display Coordinator recovery until Student 1 integrates that tab |
 | ★ | Student 3 | Trace shows only one `GLOBAL_COMMIT` per `tx_id` after a retry | `available` is deducted once |
 
-**Suggested roles for a live demo / Phân vai gợi ý khi demo trực tiếp:** Student 3 drives (`demo_scenarios.py` or the buttons) and keeps the dashboard on screen; Student 1 explains the `[COORD]` log and Scenario 6; Student 2 explains the RM panels, locks, WAL and Scenarios 4–5. / Student 3 điều khiển và giữ dashboard trên màn hình; Student 1 giải thích log `[COORD]` và Scenario 6; Student 2 giải thích panel RM, khóa, WAL và Scenario 4–5.
+**Suggested roles for a full-team demo / Phân vai gợi ý khi demo nhóm:** Student 3 drives (`demo_scenarios.py` or the client); Student 1 explains the `[COORD]` log; Student 2 explains the RM tab, locks, WAL and recovery. The other dashboard tabs need their owners' integration before they can display module data. / Student 3 điều khiển (`demo_scenarios.py` hoặc client); Student 1 giải thích log `[COORD]`; Student 2 trình bày tab RM, khóa, WAL và phục hồi. Các tab còn lại cần chủ module tích hợp trước khi hiển thị dữ liệu.
+
+### 8.2 Independent demo per student / Demo độc lập của từng thành viên
+
+Grading is per student. Because the modules only talk through the frozen HTTP contract (section 7), **each student can demo alone**; the other modules are replaced by simple stand-ins. The role table in 8.1 describes the full team demo, not a requirement.
+**VI:** Điểm chấm riêng từng người. Vì các module chỉ giao tiếp qua hợp đồng HTTP đã chốt (mục 7), **mỗi thành viên tự demo được một mình**; module của người khác được thay bằng bản giả đơn giản. Bảng phân vai ở 8.1 là demo cả nhóm, không phải điều kiện bắt buộc.
+
+| Student | Runs alone / Chạy một mình | Stand-ins for the others / Thay thế người khác |
+|---|---|---|
+| 2 – Resource Managers | `AIRLINE` + `HOTEL` only | Coordinator: `rm_tools/mock_coord.py` and `rm_tools/rm_demo.py` (or simulated RPC controls in Tab 2 via `rm_tools/rm_workbench.py`, or `curl`). Chaos: `POST /chaos/config` or the Student 2 tab in `client_chaos/dashboard/index.html`. Supervisor: `rm_demo.py`, `rm_workbench.py`, `kill -9`, or `docker compose kill/start` |
+| 1 – Coordinator | Coordinator only | Mock RMs (`tests/test_coord_mock.py`) |
+| 3 – Client / Chaos | Client, chaos injector, supervisor | Mock Coordinator and mock RMs |
+
+**Student 2 solo demo (about 10 minutes) / Demo một mình của Student 2:** state at the start that the Coordinator is *simulated* (by `rm_demo.py`, `mock_coord.py` or `curl`); that is legitimate because the RM only reacts to `/prepare`, `/commit`, `/abort` and `GET /transaction_status`.
+
+1. **Vote and lock:** send `/prepare` (VN123); show lock + tentative write (dashboard or `GET /state`) and the `VOTE_COMMIT` line in the WAL, available still unchanged.
+2. **Commit and abort follow the decision:** `/commit` → available −1, lock gone, `applied_lsn` advanced; `SOLD_OUT_999` → `VOTE_ABORT`; `/prepare` then `/abort` → tentative write discarded.
+3. **Lock conflict and ownership (Scenario 3):** second `/prepare` on `VJ456` → `Lock Conflict`; its `/abort` keeps the first transaction's lock.
+4. **Crash in `READY` (Scenario 4):** arm `crash_after_vote_reply` (then `crash_after_vote_log`) on Hotel via `POST /chaos/config`, send `/prepare`, restart Hotel; show Phase 1 restoring lock and tentative write, mock Coordinator answering `WAITING` (lock held), then `GLOBAL_COMMIT` / `GLOBAL_ABORT` (resolved).
+5. **REDO (Scenario 5):** arm `crash_after_commit_log`, send `/commit`, restart; show `GLOBAL_COMMIT` already in the WAL but the DB unchanged before restart, `available` reduced exactly once after, and a repeated `/commit` changing nothing.
+6. **Extras:** idempotency and `409` cases, torn WAL tail, and the concurrency stress test.
+
+Everything above is scripted in `python -m rm_tools.rm_demo`, or runnable 100% by buttons on the dashboard via `python -m rm_tools.rm_workbench`; the manual steps are in `docs/demo_guide_student2.md`. / Toàn bộ nằm trong `python -m rm_tools.rm_demo` hoặc thao tác 100% trên Dashboard qua `python -m rm_tools.rm_workbench`; các bước làm tay ở `docs/demo_guide_student2.md`.
+
+**Student 2 dashboard tab / Tab dashboard của Student 2:** `client_chaos/dashboard/index.html` is one shared three-tab file. Only the Resource Managers tab is implemented here; it polls both RMs (`/health`, `/state`, `/wal`, `/chaos/config`) and, when launched with `rm_tools/rm_workbench.py`, also enables Student 2's standalone process controls, disk DB/WAL inspector, and simulated Coordinator buttons inside Tab 2. The Coordinator and Client/Chaos tabs are integration placeholders and do not make requests. **VI:** Dashboard dùng một file có ba tab. Trong phạm vi Student 2, chỉ tab Resource Managers hoạt động (khi mở kèm `rm_tools/rm_workbench.py` sẽ có thêm nút điều khiển tiến trình, đọc file đĩa và giả lập Coordinator của riêng Student 2); hai tab còn lại là khung chờ tích hợp, không gửi request.
 
 ---
 

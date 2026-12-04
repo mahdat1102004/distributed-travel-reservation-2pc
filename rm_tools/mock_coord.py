@@ -57,6 +57,23 @@ def create_app(default_decision: str = "GLOBAL_ABORT") -> FastAPI:
         with app.state.lock:
             return {"queries": list(app.state.queries)}
 
+    @app.get("/mock/state")
+    def state():
+        with app.state.lock:
+            return {
+                "default_decision": app.state.default_decision,
+                "decisions": dict(app.state.decisions),
+                "queries": list(app.state.queries[-50:]),
+            }
+
+    @app.post("/mock/reset")
+    def reset():
+        with app.state.lock:
+            app.state.decisions.clear()
+            app.state.queries.clear()
+            app.state.default_decision = default_decision
+        return {"status": "RESET", "default_decision": app.state.default_decision}
+
     @app.post("/mock/default")
     def update_default(payload: Dict[str, str]):
         decision = payload.get("decision")
