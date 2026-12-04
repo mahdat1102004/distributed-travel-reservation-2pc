@@ -18,9 +18,9 @@ This starts:
 
 Inside the **Student 2 · Resource Managers** tab you can drive the entire demo using buttons only (no terminal commands needed during the presentation):
 - **Process & Cluster Controls:** `Reset Cluster`, `Start / Restart / Kill` per RM (`AIRLINE`, `HOTEL`, `MOCK`), and `Default: WAITING / COMMIT / ABORT`.
-- **Guided Demo Scenarios (1 → 8):** Choose any scenario (`KB 1 · Happy Path` through `KB 8 · Concurrent`) and either click each step one by one while explaining to the instructor, or click **`▶ Tự chạy kịch bản`** to watch the full scenario execute automatically with live trace logs.
+- **Guided Demo Scenarios (1 → 5):** Choose any scenario (`KB 1 · Happy Path`, `KB 2 · Rollback`, `KB 3 · Lock Conflict`, `KB 4 · Crash READY`, `KB 5 · LSN REDO`) and either click each step one by one while explaining to the instructor, or click **`▶ Tự chạy kịch bản`** to watch the full scenario execute automatically with live trace logs.
 - **Manual Simulated Coordinator (2PC RPC):** Enter or auto-increment `Tx ID`, select resources (`VN123`, `VJ456`, `REX_101`, `SOLD_OUT_999`), and manually click `Prepare`, `Commit`, `Abort`, `Decision: WAITING/COMMIT/ABORT`, `Prepare Trùng`, `Prepare Khác Qty (409)`, or `Commit Lại (Idempotent)`.
-- **Disk Storage Inspector (`Xem file đĩa (DB/WAL)`):** Inspect `*_db.json` and `*_wal.log` directly from disk even when an RM is `OFFLINE` (for proving Scenario 5 `crash_after_commit_log` before restart and Scenario 7 torn WAL tail).
+- **Disk Storage Inspector (`Xem file đĩa (DB/WAL)`):** Inspect `*_db.json` and `*_wal.log` directly from disk even when an RM is `OFFLINE` (for proving Scenario 5 `crash_after_commit_log` before restart).
 
 > Only **Student 2 · Resource Managers** is active; the Coordinator (Student 1) and Client/Chaos (Student 3) tabs remain integration placeholders and send no requests. You can also open `client_chaos/dashboard/index.html` directly without `rm_workbench`: RM polling and chaos buttons still work against `:8001` / `:8002`.
 

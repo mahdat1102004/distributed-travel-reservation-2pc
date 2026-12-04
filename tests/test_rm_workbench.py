@@ -40,6 +40,21 @@ def test_workbench_serves_dashboard_and_disk_inspector(tmp_path: Path):
         assert html.status_code == 200
         assert "Student 2 · Resource Managers" in html.text
         assert "Kịch bản Demo" in html.text
+        for title in (
+            "KB 1 · Happy Path",
+            "KB 2 · Rollback",
+            "KB 3 · Lock Conflict",
+            "KB 4 · Crash READY",
+            "KB 5 · LSN REDO",
+        ):
+            assert title in html.text
+        assert "KB 6" not in html.text
+        assert "emptyCell.colSpan = 4" in html.text
+        assert "clearAllStepTicks()" in html.text
+        assert "detectOriginWorkbench()" in html.text
+        assert "stepStates[scenario.id] = { ...(stepStates[scenario.id] || {}), [idx]: true }" in html.text
+        assert 'sendPrepare("HOTEL", "Tx_401", "REX_101", 1, { ignoreDisconnect: true })' in html.text
+        assert 'if (managerData[name].status === "OFFLINE") return;' in html.text
 
         status = client.get("/workbench/status").json()
         assert status["ok"] is True

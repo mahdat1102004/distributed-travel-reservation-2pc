@@ -545,7 +545,7 @@
               <div class="manager-icon">DEMO</div>
               <div>
                 <h3>Kịch bản Demo &amp; Hướng dẫn từng bước</h3>
-                <p>Chọn kịch bản rồi bấm từng bước (hoặc chạy tự động để xem trực tiếp)</p>
+                <p>Chọn kịch bản 1–5 rồi bấm từng bước (hoặc chạy tự động để xem trực tiếp)</p>
               </div>
             </div>
             <div class="head-right">
@@ -708,9 +708,7 @@
         HOTEL: { status: "OFFLINE", state: null, wal: [], error: "", lastSuccess: null, disk: null, showDisk: false }
       };
 
-      const defaultWorkbenchUrl = (window.location.protocol === "http:" || window.location.protocol === "https:")
-        ? window.location.origin
-        : "http://127.0.0.1:8005";
+      const defaultWorkbenchUrl = "http://127.0.0.1:8005";
 
       const urls = {
         AIRLINE: "http://127.0.0.1:8001",
@@ -727,13 +725,15 @@
       let scenarioAbortRequested = false;
       const stepStates = {};
 
+      let hasSavedWorkbench = false;
       try {
         const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
-        if (typeof saved.AIRLINE === "string") urls.AIRLINE = saved.AIRLINE;
-        if (typeof saved.HOTEL === "string") urls.HOTEL = saved.HOTEL;
-        if (typeof saved.MOCK === "string") urls.MOCK = saved.MOCK;
-        if (typeof saved.WORKBENCH === "string" && window.location.protocol === "file:") {
-          urls.WORKBENCH = saved.WORKBENCH;
+        if (typeof saved.AIRLINE === "string" && saved.AIRLINE.trim()) urls.AIRLINE = saved.AIRLINE.trim();
+        if (typeof saved.HOTEL === "string" && saved.HOTEL.trim()) urls.HOTEL = saved.HOTEL.trim();
+        if (typeof saved.MOCK === "string" && saved.MOCK.trim()) urls.MOCK = saved.MOCK.trim();
+        if (typeof saved.WORKBENCH === "string" && saved.WORKBENCH.trim()) {
+          urls.WORKBENCH = saved.WORKBENCH.trim();
+          hasSavedWorkbench = true;
         }
       } catch (_) {
         // Local storage may be unavailable.
@@ -929,7 +929,9 @@
         });
         if (!Object.keys(resources).length) {
           const row = element("tr");
-          row.append(element("td", "empty", data.state ? "Không có tài nguyên." : "Đang chờ dữ liệu từ RM…"));
+          const emptyCell = element("td", "empty", data.state ? "Không có tài nguyên." : "Đang chờ dữ liệu từ RM…");
+          emptyCell.colSpan = 4;
+          row.append(emptyCell);
           inventoryBody.append(row);
         }
 
@@ -946,7 +948,9 @@
         });
         if (!Object.keys(tentative).length) {
           const row = element("tr");
-          row.append(element("td", "empty", "Không có tentative write."));
+          const emptyCell = element("td", "empty", "Không có tentative write.");
+          emptyCell.colSpan = 4;
+          row.append(emptyCell);
           tentativeBody.append(row);
         }
         card.querySelector(".tentative-count").textContent = Object.keys(tentative).length + " staged";
@@ -1004,6 +1008,7 @@
         let lockCount = 0;
         let tentativeCount = 0;
         rmNames.forEach((name) => {
+          if (managerData[name].status === "OFFLINE") return;
           const state = managerData[name].state;
           if (!state) return;
           resourceCount += Object.keys(state.resources || {}).length;
@@ -1149,6 +1154,26 @@
         await pollAll();
       }
 
+      function clearAllStepTicks() {
+        Object.keys(stepStates).forEach((key) => delete stepStates[key]);
+      }
+
+      async function detectOriginWorkbench() {
+        if (hasSavedWorkbench) return;
+        if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
+        const originUrl = window.location.origin.replace(/\/+$/, "");
+        if (originUrl === urls.WORKBENCH.replace(/\/+$/, "")) return;
+        try {
+          const res = await requestJson(originUrl + "/workbench/status", {}, 1200);
+          if (res.ok && res.body && res.body.ok === true) {
+            urls.WORKBENCH = originUrl;
+            document.getElementById("workbench-url").value = originUrl;
+          }
+        } catch (_) {
+          // Opened from a static server (e.g. Live Server); keep configured WORKBENCH URL.
+        }
+      }
+
       async function workbenchAction(path, label) {
         const wbBase = urls.WORKBENCH.replace(/\/+$/, "");
         addTrace("[WORKBENCH] " + label + "…", "info");
@@ -1157,6 +1182,13 @@
           const detail = res.body && res.body.detail ? res.body.detail : res.text;
           addTrace("[WORKBENCH] Lỗi " + label + ": " + detail, "err");
           throw new Error(detail || ("HTTP " + res.status));
+        }
+        if (path === "/workbench/reset") {
+          clearAllStepTicks();
+          rmNames.forEach((rm) => {
+            managerData[rm].disk = null;
+          });
+          renderScenarios();
         }
         addTrace("[WORKBENCH] Hoàn tất: " + label, "ok");
         await pollAll();
@@ -1195,7 +1227,7 @@
         return res.body;
       }
 
-      async function sendPrepare(name, txId, resourceId, quantity) {
+      async function sendPrepare(name, txId, resourceId, quantity, { ignoreDisconnect = false } = {}) {
         const baseUrl = urls[name].replace(/\/+$/, "");
         addTrace("[COORD -> " + name + "] POST /prepare tx=" + txId + " res=" + resourceId + " qty=" + quantity, "info");
         try {
@@ -1208,6 +1240,10 @@
           addTrace("[" + name + " -> COORD] HTTP " + res.status + " " + JSON.stringify(res.body), lvl);
           return res;
         } catch (err) {
+          if (ignoreDisconnect) {
+            addTrace("[" + name + "] Ngắt kết nối đúng kịch bản crash (" + (err.message || "closed") + ")", "warn");
+            return null;
+          }
           addTrace("[" + name + "] Mất kết nối khi /prepare (" + (err.message || "closed") + ")", "err");
           throw err;
         } finally {
@@ -1265,8 +1301,8 @@
         {
           id: 1,
           shortTitle: "KB 1 · Happy Path",
-          title: "Kịch bản 1: Happy Path (2PC Vote, Exclusive Lock & WAL-first Commit)",
-          reason: "Pha 1 (/prepare): cả 2 RM khóa tài nguyên, ghi tạm trong tentative_buffer và fsync VOTE_COMMIT vào WAL nhưng CHƯA trừ kho thật. Pha 2 (/commit): ghi GLOBAL_COMMIT -> cập nhật DB nguyên tử -> nhả khóa.",
+          title: "Kịch bản 1: Happy Path — Ghi tạm (tentative writes) & Prepare / Commit (2PC 40%)",
+          reason: "Hai CSDL độc lập (AIRLINE, HOTEL, PID và DB/WAL riêng). Sau /prepare hiện bản ghi nháp 10 → 9 và 5 → 4 nhưng Available chưa giảm; chỉ trừ thật và tăng Applied LSN sau /commit.",
           steps: [
             {
               label: "Bước 0: Reset Cluster sạch",
@@ -1275,7 +1311,7 @@
             },
             {
               label: "Bước 1: Pha 1 — Prepare Tx_101 (VN123 & REX_101)",
-              hint: "Quan sát khóa Tx_101 + Tentative 10→9 & 5→4; Available vẫn chưa đổi!",
+              hint: "Hiện khóa Tx_101 + ghi tạm 10→9 & 5→4; Available vẫn giữ nguyên 10 và 5!",
               run: async () => {
                 await sendPrepare("AIRLINE", "Tx_101", "VN123", 1);
                 await sendPrepare("HOTEL", "Tx_101", "REX_101", 1);
@@ -1283,7 +1319,7 @@
             },
             {
               label: "Bước 2: Pha 2 — Global Commit Tx_101",
-              hint: "Available giảm thành 9 và 4, khóa được nhả, Applied LSN tăng lên 2.",
+              hint: "Available trừ thật thành 9 và 4, khóa nhả về Unlocked, Applied LSN tăng lên 2.",
               run: async () => {
                 await sendMockDecision("Tx_101", "GLOBAL_COMMIT");
                 await sendDecisionRpc("AIRLINE", "commit", "Tx_101");
@@ -1295,8 +1331,8 @@
         {
           id: 2,
           shortTitle: "KB 2 · Rollback",
-          title: "Kịch bản 2: Business Rollback (SOLD_OUT_999 → GLOBAL_ABORT)",
-          reason: "AIRLINE đủ vé (VOTE_COMMIT) nhưng HOTEL hết phòng SOLD_OUT_999 (VOTE_ABORT). Coordinator bắt buộc phát GLOBAL_ABORT để hoàn tác AIRLINE, bảo toàn tính nguyên tử All-or-Nothing.",
+          title: "Kịch bản 2: Rollback — Phản hồi Abort khi một bên bỏ phiếu VOTE_ABORT",
+          reason: "HOTEL (SOLD_OUT_999) bỏ phiếu VOTE_ABORT; Coordinator phát GLOBAL_ABORT để AIRLINE xóa ghi tạm, nhả khóa và giữ nguyên tồn kho VN123 = 10 (All-or-Nothing).",
           steps: [
             {
               label: "Bước 0: Reset Cluster sạch",
@@ -1313,7 +1349,7 @@
             },
             {
               label: "Bước 2: Global Abort Tx_201",
-              hint: "AIRLINE hủy tentative write & nhả khóa (VN123 giữ nguyên 10); HOTEL trả ACK idempotent.",
+              hint: "AIRLINE nhận GLOBAL_ABORT, xóa ghi tạm, nhả khóa và giữ nguyên tồn kho 10; HOTEL trả ACK idempotent.",
               run: async () => {
                 await sendMockDecision("Tx_201", "GLOBAL_ABORT");
                 await sendDecisionRpc("AIRLINE", "abort", "Tx_201");
@@ -1325,17 +1361,17 @@
         {
           id: 3,
           shortTitle: "KB 3 · Lock Conflict",
-          title: "Kịch bản 3: Xung đột khóa No-Wait & Lock Ownership",
-          reason: "Chứng minh chính sách No-Wait (gặp khóa là VOTE_ABORT ngay) và bất biến Lock Ownership: /abort của giao dịch thua cuộc Tx_302 KHÔNG bao giờ nhả mất khóa của Tx_301.",
+          title: "Kịch bản 3: Lock Conflict — Khóa đồng thời cục bộ & Lock Ownership",
+          reason: "Tx_301 khóa ghế cuối VJ456, Tx_302 dính Lock Conflict (No-Wait); /abort của Tx_302 không nhả nhầm khóa của Tx_301, rồi Tx_301 commit (1 → 0).",
           steps: [
             {
               label: "Bước 0: Reset Cluster sạch",
-              hint: "Đảm bảo ghế cuối VJ456=1 đang trống.",
+              hint: "Đảm bảo ghế cuối VJ456=1 đang Unlocked.",
               run: () => workbenchAction("/workbench/reset", "Reset Cluster cho KB 3")
             },
             {
               label: "Bước 1: Tx_301 khóa VJ456, rồi Tx_302 tranh chấp",
-              hint: "Tx_301 nhận VOTE_COMMIT; Tx_302 lập tức nhận VOTE_ABORT (Lock Conflict).",
+              hint: "Tx_301 nhận VOTE_COMMIT; Tx_302 lập tức dính VOTE_ABORT (Lock Conflict).",
               run: async () => {
                 await sendPrepare("AIRLINE", "Tx_301", "VJ456", 1);
                 await sendPrepare("AIRLINE", "Tx_302", "VJ456", 1);
@@ -1343,21 +1379,24 @@
             },
             {
               label: "Bước 2: Abort Tx_302 (Kiểm tra khóa Tx_301 còn nguyên)",
-              hint: "Nhìn AIRLINE: Lock owner của VJ456 VẪN LÀ Tx_301!",
+              hint: "Nhìn AIRLINE: Lock owner của VJ456 VẪN LÀ Tx_301 (không bị nhả nhầm)!",
               run: () => sendDecisionRpc("AIRLINE", "abort", "Tx_302")
             },
             {
-              label: "Bước 3: Abort Tx_301 để dọn sạch khóa",
-              hint: "Đúng chủ khóa Tx_301 mới nhả được khóa VJ456.",
-              run: () => sendDecisionRpc("AIRLINE", "abort", "Tx_301")
+              label: "Bước 3: Commit Tx_301 (Chốt ghế cuối 1 → 0)",
+              hint: "Tx_301 commit thành công: VJ456 giảm từ 1 → 0 và nhả khóa.",
+              run: async () => {
+                await sendMockDecision("Tx_301", "GLOBAL_COMMIT");
+                await sendDecisionRpc("AIRLINE", "commit", "Tx_301");
+              }
             }
           ]
         },
         {
           id: 4,
           shortTitle: "KB 4 · Crash READY",
-          title: "Kịch bản 4: Sập ở READY & Phục hồi 2 pha (Blocking 2PC)",
-          reason: "HOTEL sập ngay sau khi trả VOTE_COMMIT. Khi khởi động lại, Pha 1 khôi phục khóa từ WAL (không tự ý commit/abort); Pha 2 hỏi Mock Coordinator (WAITING) nên tiếp tục giữ khóa chặn giao dịch mới cho tới khi có quyết định.",
+          title: "Kịch bản 4: Crash READY — Khôi phục sạch ở trạng thái READY (WAL 30% + Recovery 20%)",
+          reason: "HOTEL sập sau VOTE_COMMIT (AIRLINE vẫn READY). Restart tự dựng lại khóa từ WAL (chặn giao dịch mới khi Mock trả WAITING), sau đó luồng nền Pha 2 tự chốt khi nhận quyết định.",
           steps: [
             {
               label: "Bước 0: Reset Cluster (Mock default = WAITING)",
@@ -1369,17 +1408,17 @@
             },
             {
               label: "Bước 1: Bật crash_after_vote_reply & Prepare Tx_401 trên HOTEL",
-              hint: "HOTEL trả VOTE_COMMIT rồi os._exit(1) -> Badge HOTEL chuyển OFFLINE.",
+              hint: "HOTEL trả VOTE_COMMIT rồi os._exit(1) -> HOTEL OFFLINE, trong khi AIRLINE vẫn READY.",
               run: async () => {
                 await configureManager("HOTEL", { crash_after_vote_reply: true });
-                await sendPrepare("HOTEL", "Tx_401", "REX_101", 1);
+                await sendPrepare("HOTEL", "Tx_401", "REX_101", 1, { ignoreDisconnect: true });
                 await sleep(300);
                 await pollAll();
               }
             },
             {
               label: "Bước 2: Restart HOTEL & thử Tx_401_conflict khi đang WAITING",
-              hint: "HOTEL lên READY và vẫn giữ khóa Tx_401! Tx mới đụng REX_101 bị Lock Conflict.",
+              hint: "HOTEL tự dựng lại khóa Tx_401 từ WAL ở Pha 1 và chặn Tx_401_conflict (Lock Conflict) khi Mock trả WAITING.",
               run: async () => {
                 await workbenchAction("/workbench/process/HOTEL/restart", "Restart HOTEL sau crash READY");
                 await sleep(1200);
@@ -1388,7 +1427,7 @@
             },
             {
               label: "Bước 3: Cấp GLOBAL_COMMIT ở Mock (KHÔNG gọi /commit)",
-              hint: "Luồng nền Pha 2 của HOTEL tự nhận quyết định, trừ REX_101 còn 4 và nhả khóa!",
+              hint: "Luồng nền Pha 2 của HOTEL tự chốt khi nhận quyết định: trừ REX_101 còn 4 và nhả khóa!",
               run: async () => {
                 await sendMockDecision("Tx_401", "GLOBAL_COMMIT");
                 const done = await waitForHotelState(() => {
@@ -1403,8 +1442,8 @@
         {
           id: 5,
           shortTitle: "KB 5 · LSN REDO",
-          title: "Kịch bản 5: Crash sau Commit Log & LSN REDO Idempotent",
-          reason: "HOTEL sập sau khi fsync GLOBAL_COMMIT vào WAL nhưng trước khi os.replace file DB. File đĩa chứng minh DB chưa đổi; khi Restart, Pha 1 REDO đúng 1 lần theo lsn > applied_lsn; gửi lại /commit không trừ thêm.",
+          title: "Kịch bản 5: LSN REDO — Độ bền WAL, ghi DB nguyên tử, REDO & Idempotency khi retry",
+          reason: "Sập sau khi fsync GLOBAL_COMMIT nhưng trước lúc ghi DB (mở khung File đĩa đối chiếu trực tiếp), restart tự REDO đúng 1 lần theo lsn > applied_lsn, gửi lại /commit không trừ thêm.",
           steps: [
             {
               label: "Bước 0: Reset Cluster & Prepare Tx_501 trên HOTEL",
@@ -1416,7 +1455,7 @@
             },
             {
               label: "Bước 1: Bật crash_after_commit_log & Commit Tx_501 (Sập giữa WAL và DB)",
-              hint: "Mở khung File đĩa của HOTEL: DB vẫn ghi REX_101=5 dù WAL đã có GLOBAL_COMMIT!",
+              hint: "Mở khung File đĩa của HOTEL: DB vẫn ghi REX_101=5 dù WAL đã fsync GLOBAL_COMMIT!",
               run: async () => {
                 await configureManager("HOTEL", { crash_after_commit_log: true });
                 await sendDecisionRpc("HOTEL", "commit", "Tx_501", { ignoreDisconnect: true });
@@ -1425,135 +1464,17 @@
               }
             },
             {
-              label: "Bước 2: Restart HOTEL (Kích hoạt LSN REDO Pha 1)",
-              hint: "HOTEL tự REDO: REX_101 chuyển từ 5 → 4, Applied LSN tăng lên 2.",
+              label: "Bước 2: Restart HOTEL (Tự REDO đúng 1 lần theo lsn > applied_lsn)",
+              hint: "HOTEL tự REDO nguyên tử: REX_101 chuyển từ 5 → 4, Applied LSN tăng lên 2.",
               run: async () => {
                 await workbenchAction("/workbench/process/HOTEL/restart", "Restart HOTEL để chạy LSN REDO");
                 await fetchDiskSnapshot("HOTEL", true);
               }
             },
             {
-              label: "Bước 3: Gửi lại /commit lần 2 (Chứng minh Idempotent)",
-              hint: "Trả 200 ACK (Already committed), REX_101 vẫn giữ ở 4, không trừ thành 3!",
+              label: "Bước 3: Gửi lại /commit lần 2 (Chứng minh Idempotency khi retry)",
+              hint: "Trả 200 ACK (Already committed), REX_101 vẫn giữ ở 4, không trừ thêm.",
               run: () => sendDecisionRpc("HOTEL", "commit", "Tx_501")
-            }
-          ]
-        },
-        {
-          id: 6,
-          shortTitle: "KB 6 · 504 & 409",
-          title: "Kịch bản 6: Drop Response (504), Idempotency & HTTP 409",
-          reason: "Chứng minh mất gói tin trả lời (HTTP 504) và retry của Coordinator không làm trừ kho 2 lần; đồng thời kiểm tra HTTP 409 khi tái sử dụng tx_id sai tham số hoặc commit giao dịch đã abort.",
-          steps: [
-            {
-              label: "Bước 0: Reset Cluster & Prepare Tx_601 trên HOTEL",
-              hint: "Chuẩn bị Tx_601 trên REX_101 (5 → 4).",
-              run: async () => {
-                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 6");
-                await sendPrepare("HOTEL", "Tx_601", "REX_101", 1);
-              }
-            },
-            {
-              label: "Bước 1: Bật drop_response -> Commit trả 504 -> Retry trả 200",
-              hint: "Lần 1 trả HTTP 504 nhưng WAL đã ghi; lần 2 trả ACK không trừ đôi (REX_101=4).",
-              run: async () => {
-                await configureManager("HOTEL", { drop_response: true });
-                await sendDecisionRpc("HOTEL", "commit", "Tx_601");
-                await sendDecisionRpc("HOTEL", "commit", "Tx_601");
-              }
-            },
-            {
-              label: "Bước 2: Kiểm tra 409 Conflict & Presumed Abort",
-              hint: "Prepare lại Tx_601 khác qty -> 409; Commit 'missing' -> 409; Abort 'missing' -> 200 ACK.",
-              run: async () => {
-                await sendPrepare("HOTEL", "Tx_601", "REX_101", 2);
-                await sendDecisionRpc("HOTEL", "commit", "missing");
-                await sendDecisionRpc("HOTEL", "abort", "missing");
-              }
-            }
-          ]
-        },
-        {
-          id: 7,
-          shortTitle: "KB 7 · Torn WAL",
-          title: "Kịch bản 7: Cắt đuôi WAL bị ghi dở (Torn WAL Tail Repair)",
-          reason: "Mô phỏng mất điện giữa chừng khi ghi dòng JSON cuối cùng vào WAL. Khi restart, Pha 1 phát hiện dòng cuối lỗi và cắt bỏ an toàn (truncate + fsync) mà không làm hỏng dữ liệu đã commit.",
-          steps: [
-            {
-              label: "Bước 0: Reset Cluster & Commit Tx_701 trên AIRLINE",
-              hint: "Commit hợp lệ để tạo DB VN123=9 và WAL sạch.",
-              run: async () => {
-                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 7");
-                await sendPrepare("AIRLINE", "Tx_701", "VN123", 1);
-                await sendDecisionRpc("AIRLINE", "commit", "Tx_701");
-              }
-            },
-            {
-              label: "Bước 1: Chèn dòng JSON cụt vào cuối AIRLINE_wal.log",
-              hint: "Mở File đĩa AIRLINE thấy cảnh báo 'PHÁT HIỆN DÒNG CUỐI BỊ GHI DỞ!'.",
-              run: async () => {
-                await workbenchAction("/workbench/torn-wal/AIRLINE", "Tiêm torn WAL tail vào AIRLINE");
-                await fetchDiskSnapshot("AIRLINE", true);
-                renderManager("AIRLINE");
-              }
-            },
-            {
-              label: "Bước 2: Restart AIRLINE để tự sửa WAL",
-              hint: "AIRLINE khởi động sạch, cắt bỏ lsn=999 lỗi, VN123 vẫn là 9.",
-              run: async () => {
-                await workbenchAction("/workbench/process/AIRLINE/restart", "Restart AIRLINE sửa torn tail");
-                await fetchDiskSnapshot("AIRLINE", true);
-              }
-            }
-          ]
-        },
-        {
-          id: 8,
-          shortTitle: "KB 8 · Concurrent",
-          title: "Kịch bản 8: Tranh chấp đồng thời 8 luồng (Concurrent Prepare)",
-          reason: "Đặt delay_ms=150 (ngủ ngoài RLock) rồi bắn đồng thời 8 request POST /prepare vào ghế cuối VJ456. Chỉ duy nhất 1 giao dịch thắng khóa (VOTE_COMMIT), 7 giao dịch còn lại nhận Lock Conflict.",
-          steps: [
-            {
-              label: "Bước 0: Reset Cluster & Đặt delay_ms=150 trên AIRLINE",
-              hint: "Đủ chậm để quan sát khóa mà không làm đơ /state hay /health.",
-              run: async () => {
-                await workbenchAction("/workbench/reset", "Reset Cluster cho KB 8");
-                await configureManager("AIRLINE", { delay_ms: 150 });
-              }
-            },
-            {
-              label: "Bước 1: Bắn đồng thời 8 request vào VJ456",
-              hint: "Xem Trace Log: đúng 1 VOTE_COMMIT và 7 VOTE_ABORT (Lock Conflict).",
-              run: async () => {
-                const calls = Array.from({ length: 8 }, (_, idx) => {
-                  const tx = "Tx_80" + idx;
-                  return requestJson(urls.AIRLINE.replace(/\/+$/, "") + "/prepare", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ tx_id: tx, resource_id: "VJ456", quantity: 1 })
-                  }, 6000).then((res) => ({ tx, res }));
-                });
-                const results = await Promise.all(calls);
-                const winners = results.filter((item) => item.res.body && item.res.body.vote === "VOTE_COMMIT");
-                const conflicts = results.filter((item) => item.res.body && item.res.body.reason === "Lock Conflict");
-                addTrace("[STRESS] Kết quả 8 luồng: " + winners.length + " VOTE_COMMIT (" + (winners[0] ? winners[0].tx : "?") + "), " + conflicts.length + " Lock Conflict!", winners.length === 1 && conflicts.length === 7 ? "ok" : "err");
-                if (winners[0]) {
-                  document.getElementById("rpc-tx-id").value = winners[0].tx;
-                }
-                await pollAll();
-              }
-            },
-            {
-              label: "Bước 2: Abort giao dịch thắng & Reset delay_ms=0",
-              hint: "Trả VJ456 về trạng thái Unlocked, sạch 1 ghế.",
-              run: async () => {
-                const st = managerData.AIRLINE.state;
-                const winner = st && st.locks ? st.locks.VJ456 : null;
-                if (winner) {
-                  await sendDecisionRpc("AIRLINE", "abort", winner);
-                }
-                await configureManager("AIRLINE", { delay_ms: 0 });
-              }
             }
           ]
         }
@@ -1628,7 +1549,7 @@
             const step = scenario.steps[idx];
             addTrace("[STEP] " + step.label, "info");
             await step.run();
-            stepStates[scenario.id][idx] = true;
+            stepStates[scenario.id] = { ...(stepStates[scenario.id] || {}), [idx]: true };
             renderScenarios();
             if (idx < scenario.steps.length - 1) {
               await sleep(1100);
@@ -1842,7 +1763,9 @@
       });
 
       renderScenarios();
-      pollAll();
+      detectOriginWorkbench().finally(() => {
+        pollAll();
+      });
       window.setInterval(pollAll, 1500);
     }());
   </script>
