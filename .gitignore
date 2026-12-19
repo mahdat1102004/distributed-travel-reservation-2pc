@@ -4,3 +4,10 @@ storage/
 .pytest_cache/
 __pycache__/
 *.py[cod]
+*.wal
+*.db
+*.jsonl
+logs/
+runtime_data/
+*_wal.log
+coord_wal.last*
