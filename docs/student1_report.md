@@ -12,7 +12,7 @@ Nguồn phân công là *Projects_Final exam.pdf*, trang 1–2, Track B. Một g
 | ABORT_TRANSACTION | `POST /abort_transaction` nhận `tx_id`, ghi hủy rồi gửi đến cả hai RM. | Hủy lặp lại an toàn. Hủy sau commit trả HTTP 409. |
 | Pha 1, VOTE_REQUEST | Hai lệnh `POST /prepare` song song mang `tx_id, resource_id, quantity`. Cùng hạn chờ mặc định 5 giây. | Ghi WAIT trước prepare. Thử lại 503 khi RM đang phục hồi. Mặc định hủy ngay khi nhận 504 hoặc lỗi kết nối. Đặt COORD_RETRY_TRANSPORT=1 để thử lại các lỗi này đến hạn. Phiếu sai, từ chối hoặc quá hạn dẫn đến abort. |
 | Pha 2 | Ghi `GLOBAL_COMMIT` hoặc `GLOBAL_ABORT`, flush và fsync trước khi gửi `/commit` hoặc `/abort`. | Chỉ chấp nhận HTTP 200 kèm ACK đúng `tx_id` từ RM đã xác minh qua `/health`. Gửi lại cho bên còn thiếu, ghi `TX_COMPLETE` khi đủ hai ACK. |
-| Write-ahead recovery log | `coordinator/coord_wal.py` ghi JSON Lines có LSN vào `storage/coord_wal.log`. `coord_recovery.py` dựng lại chỉ mục và quyết định trước khi nhận HTTP. | Chạy hai ca sập tiến trình bên dưới. Giữ coord_wal.last cùng coord_wal.log. Bản sao dòng cuối có SHA-256 giúp khôi phục phần bị cắt hoặc loại phần ghi dở phía sau. Dừng trước khi phát lại nếu hỏng giữa log, sai LSN hoặc bản sao khác dòng tương ứng trong WAL. |
+| Write-ahead recovery log | `coordinator/coord_wal.py` ghi JSON Lines có LSN vào `storage/coord_wal.log`. `coord_recovery.py` dựng lại chỉ mục và quyết định trước khi nhận HTTP. | Chạy hai ca sập tiến trình bên dưới. Giữ coord_wal.last cùng coord_wal.log. Bản sao dòng cuối có SHA-256 giúp khôi phục dòng cuối bị cắt một phần hay mất trọn, hoặc loại phần ghi dở phía sau. Dừng trước khi phát lại nếu hỏng giữa log, sai LSN hoặc bản sao khác dòng tương ứng trong WAL. |
 
 ### Vì sao BEGIN nhận sẵn dữ liệu chuyến đi
 
@@ -79,7 +79,7 @@ Mở `client_chaos/dashboard/index.html`, chọn Student 1 để xem WAL và Stu
 
 ## Phục hồi và kết quả kiểm thử
 
-Dùng `python -m pytest -q` cho toàn repo hoặc `python -m pytest -q tests/test_coord_mock.py tests/test_coord_integration.py` cho Student 1. Lần kiểm tra trên Windows bằng Python 3.14 có 40 ca đạt, gồm 27 ca Coordinator. Kiểm thử tích hợp tự cấp cổng và thư mục tạm, khởi chạy ba tiến trình thật và kiểm tra cả hai RM đang giữ khóa lúc Coordinator sập.
+Dùng `python -m pytest -q` cho toàn repo hoặc `python -m pytest -q tests/test_coord_mock.py tests/test_coord_integration.py` cho Student 1. Lần kiểm tra trên Windows bằng Python 3.14 có 43 ca đạt, gồm 30 ca Coordinator. Kiểm thử tích hợp tự cấp cổng và thư mục tạm, khởi chạy ba tiến trình thật và kiểm tra cả hai RM đang giữ khóa lúc Coordinator sập.
 
 | Điểm sập trong POST /chaos/config | WAL lúc sập | Kết quả sau khởi động lại |
 |---|---|---|
@@ -104,4 +104,4 @@ Các ca mock kiểm tra thêm timeout, mất kết nối, 503/504, 409, phiếu 
 - Chạy một tiến trình Coordinator, một worker ghi WAL. Giữ nguyên dữ liệu của cả ba dịch vụ qua restart. Mất hẳn ổ đĩa hoặc nhiều Coordinator cùng ghi không nằm trong mô hình này.
 - COMMITTED và ABORTED phản ánh quyết định bền vững. Nếu RM chưa liên lạc được, trạng thái vật lý có thể tạm thời khác nhau. Theo dõi TX_COMPLETE để biết cả hai đã xác nhận. Khi restart chỉ gửi lại quyết định chưa hoàn tất.
 - Các API chaos phục vụ demo cục bộ, không có xác thực. Không công khai ra Internet. Thử nghiệm mô phỏng sập tiến trình, chưa kiểm chứng mất điện vật lý.
-- Đã kiểm tra `docker compose config --quiet`. Đã chạy thật bằng Docker Compose trên Linux, Python 3.11: 40 ca kiểm thử đạt trong container, sáu kịch bản của README cùng hai ca bổ sung (đóng băng Hotel để tạo timeout, `down` rồi `up` giữ volume) đều đúng. Xem [trace](sample_trace_output.txt). Tab Student 1 đã được kiểm tra hiển thị bằng Edge với dữ liệu WAL mẫu. Kiểm thử HTTP dùng code RM thật. Phần client và công cụ chaos của Student 3 nằm ngoài phạm vi này.
+- Đã kiểm tra `docker compose config --quiet`. Đã chạy thật bằng Docker Compose trên Linux, Python 3.11: 43 ca kiểm thử đạt trong container, sáu kịch bản của README cùng hai ca bổ sung (đóng băng Hotel để tạo timeout, `down` rồi `up` giữ volume) đều đúng. Xem [trace](sample_trace_output.txt). Tab Student 1 đã được kiểm tra hiển thị bằng Edge với dữ liệu WAL mẫu. Kiểm thử HTTP dùng code RM thật. Phần client và công cụ chaos của Student 3 nằm ngoài phạm vi này.

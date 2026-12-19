@@ -19,7 +19,10 @@ class CoordinatorWAL:
     """Single writer. Keep a durable copy of the last acknowledged record."""
 
     def __init__(self, directory):
+        created = [path for path in (directory, *directory.parents) if not path.exists()]
         directory.mkdir(parents=True, exist_ok=True)
+        for path in created:
+            sync_directory(path.parent)
         self.path = directory / "coord_wal.log"
         self.last = directory / "coord_wal.last"
         self.lines = []
@@ -52,10 +55,17 @@ class CoordinatorWAL:
                 if record["lsn"] != len(self.lines) + 1:
                     raise ValueError("Broken coordinator WAL sequence")
                 self.lines.append(record)
+            saved = self.read_last() if self.last.exists() else None
+            if saved and saved["offset"] == stream.seek(0, os.SEEK_END):
+                # The whole last record is gone. Restore it only if it is the next one.
+                record = json.loads(saved["line"])
+                if record["lsn"] == len(self.lines) + 1:
+                    stream.write(saved["line"].encode())
+                    stream.flush()
+                    self.lines.append(record)
             os.fsync(stream.fileno())
             sync_directory(directory)
-            if self.last.exists():
-                saved = self.read_last()
+            if saved:
                 # A crash after WAL fsync may leave the backup one entry behind.
                 # Compare at its own record boundary before replaying any decision.
                 stream.seek(saved["offset"])

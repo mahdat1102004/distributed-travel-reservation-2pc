@@ -61,7 +61,7 @@ svg{display:block;width:100%}svg text{font-family:"Segoe UI",Arial,sans-serif;fi
 <tr><td>5</td><td>Hotel sập sau khi ghi <code>GLOBAL_COMMIT</code>, trước khi sửa DB</td><td>Phục hồi từ WAL, trừ đúng một lần</td></tr>
 <tr><td>6</td><td>Coordinator sập trước hoặc sau khi ghi quyết định</td><td>Hai RM giữ khóa và từ chối yêu cầu khác. Sau khi chạy lại: abort nếu chưa ghi, commit nếu đã ghi</td></tr>
 <tr><td>+</td><td>Đóng băng container Hotel (mô phỏng timeout)</td><td>Hết 5 giây thì abort, Airline nhả khóa</td></tr></table>
-<p>Bộ kiểm thử tự động có 40 ca, đạt toàn bộ trên Linux (container, Python 3.11) và Windows (Python 3.14). Trong đó có ca gửi đồng thời 30 yêu cầu khi còn 3 phòng: đúng 3 commit và 27 abort.</p>
+<p>Bộ kiểm thử tự động có 43 ca, đạt toàn bộ trên Linux (container, Python 3.11) và Windows (Python 3.14). Trong đó có ca gửi đồng thời 30 yêu cầu khi còn 3 phòng: đúng 3 commit và 27 abort.</p>
 
 <h2>6. Lựa chọn thiết kế và giới hạn</h2>
 <ul>

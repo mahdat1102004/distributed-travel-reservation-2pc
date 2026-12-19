@@ -129,6 +129,40 @@ def test_recover_damaged_commit_and_extra_tail(tmp_path, ending):
     assert wal.path.read_bytes() == original
 
 
+def test_restore_last_record_lost_completely(tmp_path):
+    wal = CoordinatorWAL(tmp_path)
+    wal.append("START_2PC", "tx", booking=REQUEST.model_dump())
+    wal.append("WAIT", "tx")
+    wal.append("GLOBAL_COMMIT", "tx", message="ok")
+    original = wal.path.read_bytes()
+    rows = original.splitlines(keepends=True)
+    wal.path.write_bytes(b"".join(rows[:2]))
+    assert CoordinatorWAL(tmp_path).lines == wal.lines
+    assert wal.path.read_bytes() == original
+    wal.path.write_bytes(rows[0])  # two records lost, the backup holds only one
+    with pytest.raises(ValueError, match="conflicts"):
+        CoordinatorWAL(tmp_path)
+    assert wal.path.read_bytes() == rows[0]
+
+
+def test_restore_only_record_lost_completely(tmp_path):
+    wal = CoordinatorWAL(tmp_path)
+    wal.append("START_2PC", "tx", booking=REQUEST.model_dump())
+    wal.path.write_bytes(b"")
+    assert CoordinatorWAL(tmp_path).lines == wal.lines
+
+
+def test_new_storage_directories_are_synced(tmp_path, monkeypatch):
+    synced = []
+    monkeypatch.setattr("coordinator.coord_wal.sync_directory", synced.append)
+    target = tmp_path / "a" / "b"
+    CoordinatorWAL(target)
+    assert synced == [tmp_path / "a", tmp_path, target]
+    synced.clear()
+    CoordinatorWAL(target)
+    assert synced == [target]
+
+
 def test_never_skip_corrupt_interior_record(tmp_path):
     wal = CoordinatorWAL(tmp_path)
     wal.append("START_2PC", "tx", booking=REQUEST.model_dump())
