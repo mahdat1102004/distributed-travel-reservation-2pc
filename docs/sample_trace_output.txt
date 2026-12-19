@@ -1,0 +1,230 @@
+# Distributed Travel Reservation System with 2PC - sample console trace
+# Captured on 2026-12-19 from one run of docker-compose.yml: three Linux containers,
+# Python 3.11, fresh volumes, COORDINATOR_TIMEOUT = 5 s.
+#
+# The [COORD], [AIRLINE], [HOTEL] and [SYSTEM] lines are unedited service output,
+# merged by Docker timestamp. HTTP access logs, retry warnings and Python tracebacks
+# are left out. Lines starting with "#" or "===" were added by the test driver, which
+# checked inventory, locks and TX_COMPLETE through the HTTP APIs after each scenario.
+# Tx_blocked_* are direct /prepare probes showing that a locked seat stays blocked.
+
+=== Startup ===
+[AIRLINE] Listening on 0.0.0.0:8001
+[AIRLINE] Phase 1 recovery complete -> READY
+[HOTEL] Listening on 0.0.0.0:8002
+[HOTEL] Phase 1 recovery complete -> READY
+# CHECK PASSED: three containers READY, VN123=10, REX_101=5
+
+=== Scenario 1: happy path, then the same idempotency token again ===
+[COORD] Tx_8ae2b9fb37ea4273b61635c319ab099c Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_8ae2b9fb37ea4273b61635c319ab099c resource=VN123 quantity=1
+[HOTEL] Recv VOTE_REQUEST tx=Tx_8ae2b9fb37ea4273b61635c319ab099c resource=REX_101 quantity=1
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from HOTEL: Prepared and Locked (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from AIRLINE: Prepared and Locked (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[COORD] Recv VOTE_COMMIT from all -> Log GLOBAL_COMMIT (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[COORD] Multicast GLOBAL_COMMIT (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[HOTEL] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[AIRLINE] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[HOTEL] Apply -> Release lock -> Reply ACK
+[AIRLINE] Apply -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[COORD] Recv ACK from HOTEL (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_8ae2b9fb37ea4273b61635c319ab099c)
+[SYSTEM] Tx_8ae2b9fb37ea4273b61635c319ab099c Committed Cleanly.
+# CHECK PASSED: COMMITTED once, VN123 10->9, REX_101 5->4, retry deducted nothing
+
+=== Scenario 2: business rollback, hotel is sold out ===
+[COORD] Tx_9bf32c6816ad47a4b586517759fb98ae Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_9bf32c6816ad47a4b586517759fb98ae)
+[HOTEL] Recv VOTE_REQUEST tx=Tx_9bf32c6816ad47a4b586517759fb98ae resource=SOLD_OUT_999 quantity=1
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_9bf32c6816ad47a4b586517759fb98ae resource=VN123 quantity=1
+[HOTEL] Insufficient inventory -> Log VOTE_ABORT -> Reply VOTE_ABORT
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_ABORT from HOTEL: Insufficient inventory (Tx_9bf32c6816ad47a4b586517759fb98ae)
+[COORD] Recv VOTE_ABORT -> Log GLOBAL_ABORT (Tx_9bf32c6816ad47a4b586517759fb98ae)
+[COORD] Multicast GLOBAL_ABORT (Tx_9bf32c6816ad47a4b586517759fb98ae)
+[COORD] Recv ACK from HOTEL (Tx_9bf32c6816ad47a4b586517759fb98ae)
+[AIRLINE] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_9bf32c6816ad47a4b586517759fb98ae)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_9bf32c6816ad47a4b586517759fb98ae)
+[SYSTEM] Tx_9bf32c6816ad47a4b586517759fb98ae Aborted Cleanly.
+# CHECK PASSED: ABORTED, inventory unchanged, no locks
+
+=== Scenario 3: two concurrent bookings for the last seat VJ456 ===
+[COORD] Tx_9e530b71ab93430cb777c81fed871c8a Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_9e530b71ab93430cb777c81fed871c8a)
+[COORD] Tx_193473c039ba44e88f181f15ea8bab4c Started -> Log START_2PC
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_9e530b71ab93430cb777c81fed871c8a resource=VJ456 quantity=1
+[HOTEL] Recv VOTE_REQUEST tx=Tx_9e530b71ab93430cb777c81fed871c8a resource=REX_101 quantity=1
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from AIRLINE: Prepared and Locked (Tx_9e530b71ab93430cb777c81fed871c8a)
+[COORD] Recv VOTE_COMMIT from HOTEL: Prepared and Locked (Tx_9e530b71ab93430cb777c81fed871c8a)
+[COORD] Recv VOTE_COMMIT from all -> Log GLOBAL_COMMIT (Tx_9e530b71ab93430cb777c81fed871c8a)
+[COORD] Multicast GLOBAL_COMMIT (Tx_9e530b71ab93430cb777c81fed871c8a)
+[HOTEL] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[AIRLINE] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[HOTEL] Apply -> Release lock -> Reply ACK
+[AIRLINE] Apply -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_9e530b71ab93430cb777c81fed871c8a)
+[COORD] Recv ACK from HOTEL (Tx_9e530b71ab93430cb777c81fed871c8a)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_9e530b71ab93430cb777c81fed871c8a)
+[SYSTEM] Tx_9e530b71ab93430cb777c81fed871c8a Committed Cleanly.
+[COORD] Multicast VOTE_REQUEST (Tx_193473c039ba44e88f181f15ea8bab4c)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_193473c039ba44e88f181f15ea8bab4c resource=VJ456 quantity=1
+[HOTEL] Recv VOTE_REQUEST tx=Tx_193473c039ba44e88f181f15ea8bab4c resource=REX_101 quantity=1
+[AIRLINE] Insufficient inventory -> Log VOTE_ABORT -> Reply VOTE_ABORT
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from HOTEL: Prepared and Locked (Tx_193473c039ba44e88f181f15ea8bab4c)
+[COORD] Recv VOTE_ABORT from AIRLINE: Insufficient inventory (Tx_193473c039ba44e88f181f15ea8bab4c)
+[COORD] Recv VOTE_ABORT -> Log GLOBAL_ABORT (Tx_193473c039ba44e88f181f15ea8bab4c)
+[COORD] Multicast GLOBAL_ABORT (Tx_193473c039ba44e88f181f15ea8bab4c)
+[COORD] Recv ACK from AIRLINE (Tx_193473c039ba44e88f181f15ea8bab4c)
+[HOTEL] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK
+[COORD] Recv ACK from HOTEL (Tx_193473c039ba44e88f181f15ea8bab4c)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_193473c039ba44e88f181f15ea8bab4c)
+[SYSTEM] Tx_193473c039ba44e88f181f15ea8bab4c Aborted Cleanly.
+# CHECK PASSED: one COMMITTED, one ABORTED, VJ456=0, REX_101 4->3
+
+=== Scenario 4a: Hotel crash_after_vote_reply ===
+[COORD] Tx_f11b3c183ee742929fba481186259e5b Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_f11b3c183ee742929fba481186259e5b)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_f11b3c183ee742929fba481186259e5b resource=VN123 quantity=1
+[HOTEL] Recv VOTE_REQUEST tx=Tx_f11b3c183ee742929fba481186259e5b resource=REX_101 quantity=1
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from AIRLINE: Prepared and Locked (Tx_f11b3c183ee742929fba481186259e5b)
+[COORD] Recv VOTE_COMMIT from HOTEL: Prepared and Locked (Tx_f11b3c183ee742929fba481186259e5b)
+[COORD] Recv VOTE_COMMIT from all -> Log GLOBAL_COMMIT (Tx_f11b3c183ee742929fba481186259e5b)
+[COORD] Multicast GLOBAL_COMMIT (Tx_f11b3c183ee742929fba481186259e5b)
+[HOTEL] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[AIRLINE] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[AIRLINE] Apply -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_f11b3c183ee742929fba481186259e5b)
+# docker compose start hotel
+[HOTEL] Listening on 0.0.0.0:8002
+[HOTEL] Phase 1 recovery complete -> READY
+[COORD] Recv ACK from HOTEL (Tx_f11b3c183ee742929fba481186259e5b)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_f11b3c183ee742929fba481186259e5b)
+[SYSTEM] Tx_f11b3c183ee742929fba481186259e5b Committed Cleanly.
+# CHECK PASSED: COMMITTED on both RMs after Hotel recovery, VN123=8, REX_101=2, no locks
+
+=== Scenario 4b: Hotel crash_after_vote_log ===
+[COORD] Tx_43cd24fb14ff4c6a8d9a28a15d8456df Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_43cd24fb14ff4c6a8d9a28a15d8456df)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_43cd24fb14ff4c6a8d9a28a15d8456df resource=VN123 quantity=1
+[HOTEL] Recv VOTE_REQUEST tx=Tx_43cd24fb14ff4c6a8d9a28a15d8456df resource=REX_101 quantity=1
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[HOTEL] Chaos crash_after_vote_log -> exit
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] No valid vote from HOTEL: RemoteProtocolError (Tx_43cd24fb14ff4c6a8d9a28a15d8456df)
+[COORD] No valid vote -> Log GLOBAL_ABORT (Tx_43cd24fb14ff4c6a8d9a28a15d8456df)
+[COORD] Multicast GLOBAL_ABORT (Tx_43cd24fb14ff4c6a8d9a28a15d8456df)
+[AIRLINE] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_43cd24fb14ff4c6a8d9a28a15d8456df)
+# docker compose start hotel
+[HOTEL] Listening on 0.0.0.0:8002
+[HOTEL] Phase 1 recovery complete -> READY
+[HOTEL] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK
+[COORD] Recv ACK from HOTEL (Tx_43cd24fb14ff4c6a8d9a28a15d8456df)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_43cd24fb14ff4c6a8d9a28a15d8456df)
+[SYSTEM] Tx_43cd24fb14ff4c6a8d9a28a15d8456df Aborted Cleanly.
+# CHECK PASSED: ABORTED on both RMs after Hotel recovery, VN123=8, REX_101=2, no locks
+
+=== Scenario 5: Hotel crash_after_commit_log ===
+[COORD] Tx_774f36f254534545ad970acdedb993e7 Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_774f36f254534545ad970acdedb993e7)
+[HOTEL] Recv VOTE_REQUEST tx=Tx_774f36f254534545ad970acdedb993e7 resource=REX_101 quantity=1
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_774f36f254534545ad970acdedb993e7 resource=VN123 quantity=1
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from HOTEL: Prepared and Locked (Tx_774f36f254534545ad970acdedb993e7)
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from AIRLINE: Prepared and Locked (Tx_774f36f254534545ad970acdedb993e7)
+[COORD] Recv VOTE_COMMIT from all -> Log GLOBAL_COMMIT (Tx_774f36f254534545ad970acdedb993e7)
+[COORD] Multicast GLOBAL_COMMIT (Tx_774f36f254534545ad970acdedb993e7)
+[HOTEL] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[HOTEL] Chaos crash_after_commit_log -> exit
+[AIRLINE] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[AIRLINE] Apply -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_774f36f254534545ad970acdedb993e7)
+# docker compose start hotel
+[HOTEL] Listening on 0.0.0.0:8002
+[HOTEL] Phase 1 recovery complete -> READY
+[COORD] Recv ACK from HOTEL (Tx_774f36f254534545ad970acdedb993e7)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_774f36f254534545ad970acdedb993e7)
+[SYSTEM] Tx_774f36f254534545ad970acdedb993e7 Committed Cleanly.
+# CHECK PASSED: COMMITTED on both RMs after Hotel recovery, VN123=7, REX_101=1, no locks
+
+=== Scenario 6a: Coordinator crash_after_votes_collected ===
+[COORD] Tx_dde37fd38391474b978f95fcd85298c7 Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_dde37fd38391474b978f95fcd85298c7)
+[HOTEL] Recv VOTE_REQUEST tx=Tx_dde37fd38391474b978f95fcd85298c7 resource=REX_101 quantity=1
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_dde37fd38391474b978f95fcd85298c7 resource=VN123 quantity=1
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from HOTEL: Prepared and Locked (Tx_dde37fd38391474b978f95fcd85298c7)
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from AIRLINE: Prepared and Locked (Tx_dde37fd38391474b978f95fcd85298c7)
+[COORD] Chaos crash_after_votes_collected -> exit (Tx_dde37fd38391474b978f95fcd85298c7)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_blocked_6a resource=VN123 quantity=1
+[AIRLINE] Lock Conflict! -> Log VOTE_ABORT -> Reply VOTE_ABORT
+# docker compose start coordinator
+[COORD] Recovery: no decision in WAL -> Log GLOBAL_ABORT (Tx_dde37fd38391474b978f95fcd85298c7)
+[COORD] Multicast GLOBAL_ABORT (Tx_dde37fd38391474b978f95fcd85298c7)
+[AIRLINE] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_dde37fd38391474b978f95fcd85298c7)
+[HOTEL] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK
+[COORD] Recv ACK from HOTEL (Tx_dde37fd38391474b978f95fcd85298c7)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_dde37fd38391474b978f95fcd85298c7)
+[SYSTEM] Tx_dde37fd38391474b978f95fcd85298c7 Aborted Cleanly.
+# CHECK PASSED: both RMs kept their locks while the Coordinator was down, then ABORTED, VN123=7, REX_101=1
+
+=== Scenario 6b: Coordinator crash_after_decision_log ===
+[COORD] Tx_b67f4c72b221449e9a5f5c8100a68417 Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_b67f4c72b221449e9a5f5c8100a68417 resource=VN123 quantity=1
+[HOTEL] Recv VOTE_REQUEST tx=Tx_b67f4c72b221449e9a5f5c8100a68417 resource=REX_101 quantity=1
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from AIRLINE: Prepared and Locked (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[HOTEL] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from HOTEL: Prepared and Locked (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[COORD] Recv VOTE_COMMIT from all -> Log GLOBAL_COMMIT (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[COORD] Chaos crash_after_decision_log -> exit (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_blocked_6b resource=VN123 quantity=1
+[AIRLINE] Lock Conflict! -> Log VOTE_ABORT -> Reply VOTE_ABORT
+# docker compose start coordinator
+[COORD] Multicast GLOBAL_COMMIT (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[AIRLINE] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[HOTEL] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT
+[AIRLINE] Apply -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[HOTEL] Apply -> Release lock -> Reply ACK
+[COORD] Recv ACK from HOTEL (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_b67f4c72b221449e9a5f5c8100a68417)
+[SYSTEM] Tx_b67f4c72b221449e9a5f5c8100a68417 Committed Cleanly.
+# CHECK PASSED: both RMs kept their locks while the Coordinator was down, then COMMITTED, VN123=6, REX_101=0
+
+=== Extra: Hotel frozen (docker compose pause), vote timeout ===
+[COORD] Tx_3eb5016bb2334b2dbceaac3122f4d3a7 Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST (Tx_3eb5016bb2334b2dbceaac3122f4d3a7)
+[AIRLINE] Recv VOTE_REQUEST tx=Tx_3eb5016bb2334b2dbceaac3122f4d3a7 resource=VN123 quantity=1
+[AIRLINE] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] Recv VOTE_COMMIT from AIRLINE: Prepared and Locked (Tx_3eb5016bb2334b2dbceaac3122f4d3a7)
+[COORD] Vote timeout -> Log GLOBAL_ABORT (Tx_3eb5016bb2334b2dbceaac3122f4d3a7)
+[COORD] Multicast GLOBAL_ABORT (Tx_3eb5016bb2334b2dbceaac3122f4d3a7)
+[AIRLINE] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK
+[COORD] Recv ACK from AIRLINE (Tx_3eb5016bb2334b2dbceaac3122f4d3a7)
+[HOTEL] Recv GLOBAL_ABORT -> Log GLOBAL_ABORT -> Reply ACK
+[COORD] Recv ACK from HOTEL (Tx_3eb5016bb2334b2dbceaac3122f4d3a7)
+[COORD] Recv ACK from all -> Log TX_COMPLETE (Tx_3eb5016bb2334b2dbceaac3122f4d3a7)
+[SYSTEM] Tx_3eb5016bb2334b2dbceaac3122f4d3a7 Aborted Cleanly.
+# CHECK PASSED: no vote within 5 s, ABORTED on both RMs, inventory unchanged
+
+=== Extra: docker compose down, then up with the same volumes ===
+[AIRLINE] Phase 1 recovery complete -> READY
+[AIRLINE] Listening on 0.0.0.0:8001
+[HOTEL] Phase 1 recovery complete -> READY
+[HOTEL] Listening on 0.0.0.0:8002
+# CHECK PASSED: data survived, the first token still returns COMMITTED without a new deduction

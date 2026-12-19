@@ -6,6 +6,8 @@
 **Textbook / Giáo trình:** Tanenbaum & van Steen, *Distributed Systems: Principles and Paradigms* (2nd ed.), Ch. 1 (Sec. 1.3.2, Fig. 1-9, 1-10), Ch. 8 (Sec. 8.5)
 **Lectures / Bài giảng:** 01 (Concurrency Transparency), 05 (Transactions, Strict 2PL, 2PC, WAL, Recovery), 11
 
+**Student 1** · [Báo cáo, hướng dẫn chạy và đối chiếu Track B](docs/student1_report.md)
+
 > Each section is written in English first, followed by Vietnamese (**VI**). Technical identifiers (endpoints, field names, log prefixes) are never translated.
 > Mỗi mục viết tiếng Anh trước, tiếng Việt (**VI**) sau. Tên kỹ thuật (endpoint, tên trường, tiền tố log) giữ nguyên, không dịch.
 
@@ -308,7 +310,9 @@ Reaction to RM responses / Phản ứng với phản hồi của RM:
 | `503` on `/prepare` | Retry with back-off until `coordinator_timeout`, then treat as `VOTE_ABORT` / Thử lại có back-off đến hết `coordinator_timeout`, rồi coi là `VOTE_ABORT` |
 | `409` on `/prepare` | Client bug: abort the transaction / Lỗi phía client: abort giao dịch |
 | `409` on `/commit` or `/abort` | Protocol violation: log an error, never treat as ACK / Vi phạm giao thức: ghi lỗi, không coi là ACK |
-| `504`, timeout, connection error | **Handled identically.** `/prepare`: retry until `coordinator_timeout`, then abort. `/commit` / `/abort`: retry until ACK. **VI:** xử lý như nhau; `/prepare` thử lại đến hết hạn rồi abort, `/commit` / `/abort` thử lại đến khi có ACK |
+| `504`, timeout, connection error | Abort on prepare failure by default. Set `COORD_RETRY_TRANSPORT=1` to retry until the vote deadline. Phase 2 always retries until ACK. / Mặc định hủy khi prepare gặp lỗi này. Đặt `COORD_RETRY_TRANSPORT=1` để thử lại đến hạn. Pha 2 luôn thử lại tới ACK. |
+
+Client lookup / Tra cứu chỉ đọc cho client: `GET /transactions/{tx_id}` (404 nếu chưa BEGIN). RM inquiry / RM hỏi quyết định: `GET /transaction_status/{tx_id}`. Coordinator lưu `WAIT` trước prepare. Giữ `coord_wal.last` cùng `coord_wal.log` khi sao lưu.
 
 ### 6.3 Safety invariants / Các bất biến an toàn
 
@@ -409,6 +413,10 @@ When the Coordinator crashes after the participants have voted, a participant in
 | `GET /state` | – | `200` locks, tentative writes, resources, chaos config (consistent snapshot / ảnh chụp nhất quán) | – |
 | `GET /wal?limit=30` | – | `200 {"server", "lines": [...]}` | – |
 
+The Coordinator checks `GET /health` for the expected server and READY status before each prepare, commit or abort. It checks the transaction ID on every vote and ACK. Student 2's original responses work without a server field.
+
+Coordinator xác minh tên dịch vụ qua `GET /health` trước mỗi RPC của 2PC. Dùng hai URL cố định, mỗi URL trỏ tới đúng một RM. Không cần nâng cấp Student 2.
+
 Repeated `/commit` on a `COMMITTED` tx and repeated `/abort` on an `ABORTED` tx return `200 ACK` with no side effect. A duplicate `/prepare` with identical parameters returns the original vote. The `409` check (same `tx_id`, different `resource_id` or `quantity`) must also work **after** the transaction is `COMMITTED` or `ABORTED`, even though `tentative_buffer[tx_id]` is gone, so `tx_history[tx_id]` stores `(state, resource_id, quantity)` and is rebuilt that way in recovery Phase 1. / `/commit` lặp trên tx đã `COMMITTED` và `/abort` lặp trên tx đã `ABORTED` trả `200 ACK`, không tác dụng phụ. `/prepare` trùng với cùng tham số trả lại phiếu bầu ban đầu. Việc kiểm tra `409` (cùng `tx_id` nhưng khác `resource_id` hoặc `quantity`) phải đúng cả **sau khi** giao dịch đã `COMMITTED` hoặc `ABORTED`, dù `tentative_buffer[tx_id]` đã bị xóa; vì vậy `tx_history[tx_id]` lưu `(trạng thái, resource_id, quantity)` và được dựng lại như thế ở Pha 1 của recovery.
 
 **Chaos configuration / Cấu hình chaos** (RAM only, so a restart never crash-loops / chỉ lưu trong RAM nên restart không bị sập lặp). The four `crash_*` flags and `drop_response` are **one-shot**: they reset to `false` after firing. `delay_ms` stays active on every request until reset to `0`. / Bốn cờ `crash_*` và `drop_response` là **one-shot**: tự reset về `false` sau khi bắn. `delay_ms` có hiệu lực với mọi request cho đến khi đặt lại `0`.
@@ -431,7 +439,7 @@ Repeated `/commit` on a `COMMITTED` tx and repeated `/abort` on an `ABORTED` tx 
 | `crash_after_vote_reply` | After the `VOTE_COMMIT` response is returned, from a background task that sleeps ~50 ms before `os._exit(1)` (best effort) / sau khi đã trả `VOTE_COMMIT`, từ tác vụ nền `sleep` ~50 ms rồi `os._exit(1)` (cố gắng tối đa) | Coordinator normally receives the vote and may commit; if the reply is lost it behaves like `crash_after_vote_log`. **Assertions must accept both paths** as long as the result is atomic. / Assertion phải chấp nhận cả hai nhánh miễn kết quả nguyên tử |
 | `crash_after_commit_log` | After `GLOBAL_COMMIT` is `fsync`ed, before `os.replace` / sau khi `fsync` `GLOBAL_COMMIT`, trước `os.replace` | Restart replays the commit via LSN REDO / Khởi động lại REDO theo LSN |
 | `delay_ms` | Sleep (outside the lock) before processing / ngủ (ngoài khóa) trước khi xử lý | Must stay below `coordinator_timeout` unless testing timeouts |
-| `drop_response` | **One-shot.** Operation fully executed and logged first, then the connection is closed (or `504`) instead of the normal reply / thao tác được thực thi và ghi log xong, rồi đóng kết nối (hoặc `504`) thay vì trả lời bình thường | Coordinator retries; the retry takes the idempotent path / Coordinator thử lại, nhánh idempotent trả kết quả ban đầu |
+| `drop_response` | **One-shot.** Operation fully executed and logged first, then the connection is closed (or `504`) instead of the normal reply / thao tác được thực thi và ghi log xong, rồi đóng kết nối (hoặc `504`) thay vì trả lời bình thường | `/prepare`: the Coordinator aborts by default, or retries with `COORD_RETRY_TRANSPORT=1`. `/commit`, `/abort`: it always retries and the RM takes the idempotent path / `/prepare`: mặc định abort, hoặc thử lại nếu đặt `COORD_RETRY_TRANSPORT=1`. `/commit`, `/abort`: luôn thử lại, RM trả kết quả ban đầu |
 
 **Targeting note / Lưu ý nhắm mục tiêu:** `drop_response` is a one-shot flag shared by all endpoints, so if it is armed before `/book` it fires on the first request it meets, which is `/prepare`, not `/commit`. To prove `/commit` idempotency, use the retry branch of Scenario 6 (after `crash_after_decision_log`) or test directly in `tests/test_rm_standalone.py`. / `drop_response` là cờ one-shot dùng chung cho mọi endpoint, nên nếu bật trước `/book` nó sẽ nổ ở `/prepare` thay vì `/commit`. Để chứng minh tính idempotent của `/commit`, dùng nhánh gửi lại của Scenario 6 (sau `crash_after_decision_log`) hoặc test trực tiếp trong `tests/test_rm_standalone.py`.
 
@@ -440,9 +448,16 @@ Repeated `/commit` on a `COMMITTED` tx and repeated `/abort` on an `ABORTED` tx 
 | Method and path | Request | Success / Thành công |
 |---|---|---|
 | `POST /book` | `{"idempotency_token", "flight_id", "flight_qty", "hotel_id", "hotel_qty"}` | `200 {"tx_id", "status": "COMMITTED" \| "ABORTED" \| "IN_PROGRESS", "message"}` |
+| `POST /begin_transaction` | same body as `/book` / cùng nội dung với `/book` | `200 {"tx_id", "status": "IN_PROGRESS", "message"}`; a repeated token returns the existing transaction / token lặp trả giao dịch cũ |
+| `POST /end_transaction` | `{"tx_id"}` | `200 {"tx_id", "status", "message"}` after 2PC / sau khi chạy 2PC |
+| `POST /abort_transaction` | `{"tx_id"}` | `200 {"tx_id", "status": "ABORTED", "message"}` |
+| `GET /transactions/{tx_id}` | – | `200 {"tx_id", "status", "message"}`, read-only for clients / chỉ đọc, dành cho client |
+| `GET /wal?limit=30` | – | `200 {"server": "COORD", "lines": [...]}` |
 | `GET /transaction_status/{tx_id}` | – | `200 {"tx_id", "decision": "GLOBAL_COMMIT" \| "GLOBAL_ABORT" \| "WAITING"}` |
 | `GET /health` | – | `200 {"status": "READY", "server": "COORD"}`. The Coordinator accepts no connections until startup recovery finishes, so the Supervisor just polls until this succeeds. **VI:** Coordinator không nhận kết nối cho đến khi recovery xong, nên Supervisor chỉ cần poll đến khi gọi thành công |
 | `POST /chaos/config` | `{"crash_after_votes_collected": false, "crash_after_decision_log": false, "delay_ms": 0}` | `200 {"status": "UPDATED", "config": {...}}` |
+
+Errors / Lỗi: `404` unknown `tx_id` on `/end_transaction`, `/abort_transaction`, `/transactions/{tx_id}`; `409` token reused with different booking data, or abort after `GLOBAL_COMMIT`; `422` invalid payload. / `404` khi `tx_id` lạ; `409` khi dùng lại token với dữ liệu khác hoặc abort sau `GLOBAL_COMMIT`; `422` khi dữ liệu sai.
 
 A repeated `/book` with the same `idempotency_token` returns the stored outcome (`IN_PROGRESS` while the transaction is still running). The mapping `idempotency_token -> tx_id` is written in the same WAL record as `START_2PC`.
 **VI:** `/book` lặp với cùng `idempotency_token` trả kết quả đã lưu (`IN_PROGRESS` nếu giao dịch còn đang chạy). Ánh xạ `idempotency_token -> tx_id` được ghi trong cùng record WAL với `START_2PC`.
@@ -479,7 +494,7 @@ Decision: `client_chaos/supervisor.py` is a **Python module** with the functions
 |---|---|---|
 | 1 | **Happy path:** both RMs vote commit, `GLOBAL_COMMIT`, both persist and release locks | Atomic commit / Commit nguyên tử |
 | 2 | **Business rollback:** Airline `VOTE_COMMIT`, Hotel (`SOLD_OUT_999`) `VOTE_ABORT`, `GLOBAL_ABORT`, Airline rolls back | Atomic abort / Abort nguyên tử |
-| 3 | **Lock conflict:** two concurrent bookings of `VJ456` (1 seat): `Tx_101` locks, `Tx_102` gets `Lock Conflict! -> VOTE_ABORT`, and the `/abort` of `Tx_102` keeps `Tx_101`'s lock | Concurrency transparency, lock ownership / Trong suốt đồng thời, chủ sở hữu khóa |
+| 3 | **Last seat:** two concurrent `/book` calls for `VJ456` with distinct tokens and sufficient rooms. The Coordinator serializes them. One commits and the other aborts for insufficient inventory. | Concurrency transparency / Hai yêu cầu cùng đặt vé cuối, chỉ một giao dịch thành công |
 | 4 | **Participant crash in `READY`:** Hotel crashes (`crash_after_vote_reply`; also run `crash_after_vote_log`), Supervisor restarts it, Phase 1 restores the lock, Phase 2 resolves the outcome | Uncertain-state recovery / Phục hồi trạng thái không chắc chắn |
 | 5 | **Crash after `GLOBAL_COMMIT` log:** Hotel crashes (`crash_after_commit_log`); restart detects `lsn > applied_lsn` and replays | LSN REDO, idempotent recovery / REDO theo LSN |
 | 6 | **Coordinator crash and 2PC blocking (Sec. 8.5):** triggered with `crash_after_decision_log` (run again with `crash_after_votes_collected` for the abort branch); RMs keep locks and reject conflicting bookings until the Coordinator restarts, recovers from `coord_wal.log` and re-broadcasts the decision | Blocking nature of 2PC / Bản chất chặn của 2PC |
@@ -498,18 +513,18 @@ Decision: `client_chaos/supervisor.py` is a **Python module** with the functions
 [SYSTEM] Tx 101 Aborted Cleanly.
 ```
 
-Log prefixes are fixed: `[COORD]`, `[AIRLINE]`, `[HOTEL]`, `[SYSTEM]`. / Tiền tố log cố định như trên.
+Log prefixes are fixed: `[COORD]`, `[AIRLINE]`, `[HOTEL]`, `[SYSTEM]`. The Coordinator appends the `tx_id` in parentheses, so interleaved transactions can be told apart. `[SYSTEM]` is printed after both ACKs. / Tiền tố log cố định như trên. Coordinator thêm `tx_id` trong ngoặc để phân biệt các giao dịch xen kẽ. Dòng `[SYSTEM]` in sau khi đủ hai ACK.
 
 ### 8.1 Dashboard demo / Demo các kịch bản bằng Dashboard
 
-`client_chaos/dashboard/index.html` is one optional three-tab file. The **Student 2 · Resource Managers** tab is implemented in this scope: it independently polls the two RMs and displays health, inventory, lock owners, tentative writes, chaos flags and a merged RM WAL trace. An unavailable RM affects only its own panel; the tab does not call the Coordinator. The Coordinator and Client/Chaos tabs are integration placeholders and currently send no requests.
-**VI:** `client_chaos/dashboard/index.html` là một file tùy chọn có ba tab. Trong phạm vi này, tab **Student 2 · Resource Managers** đã hoạt động: poll độc lập hai RM và hiển thị health, tồn kho, chủ khóa, ghi tạm, cờ chaos và WAL gộp. Một RM bị lỗi chỉ ảnh hưởng panel của chính nó; tab không gọi Coordinator. Tab Coordinator và Client/Chaos là khung chờ tích hợp, hiện không gửi request.
+`client_chaos/dashboard/index.html` is one optional three-tab file. The **Student 2 · Resource Managers** tab is implemented in this scope: it independently polls the two RMs and displays health, inventory, lock owners, tentative writes, chaos flags and a merged RM WAL trace. An unavailable RM affects only its own panel; the tab does not call the Coordinator. The **Student 1 · Coordinator** tab reads the live Coordinator WAL through `GET /wal`. The Client/Chaos tab is an integration placeholder and sends no requests.
+**VI:** `client_chaos/dashboard/index.html` là một file tùy chọn có ba tab. Trong phạm vi này, tab **Student 2 · Resource Managers** đã hoạt động: poll độc lập hai RM và hiển thị health, tồn kho, chủ khóa, ghi tạm, cờ chaos và WAL gộp. Một RM bị lỗi chỉ ảnh hưởng panel của chính nó; tab không gọi Coordinator. Tab **Student 1 · Coordinator** đọc WAL thật của Coordinator qua `GET /wal`. Tab Client/Chaos là khung chờ tích hợp, hiện không gửi request.
 
 **How to open / Cách mở:** open the file directly in a browser. Configure the Airline and Hotel URLs in the form if needed. The implemented tab uses `GET /health`, `GET /state`, `GET /wal`, and `POST /chaos/config`.
 
 **Requirements / Yêu cầu:**
 
-* The implemented Student 2 tab requires CORS only on both RMs; the RM servers already allow `GET` and `POST` from the dashboard. Coordinator CORS is not needed until its tab is integrated. / Tab Student 2 chỉ cần CORS trên hai RM; RM đã cho phép `GET` và `POST` từ dashboard. Chưa cần CORS Coordinator cho đến khi tích hợp tab tương ứng.
+* The implemented Student 2 tab requires CORS only on both RMs; the RM servers already allow `GET` and `POST` from the dashboard. The Coordinator allows CORS from local pages for the Student 1 tab. / Tab Student 2 chỉ cần CORS trên hai RM; RM đã cho phép `GET` và `POST` từ dashboard. Coordinator cho phép CORS từ trang cục bộ để phục vụ tab Student 1.
 * Locks last only milliseconds in a fast run. Before Scenarios 1–3, Student 3 sets `delay_ms` (for example `1500`, always **below** `coordinator_timeout`) on the RMs via `chaos_injector.py`, so locks and tentative writes stay visible for a few polls. / Khóa chỉ tồn tại vài mili-giây khi chạy nhanh. Trước Scenario 1–3, Student 3 đặt `delay_ms` (ví dụ `1500`, luôn **nhỏ hơn** `coordinator_timeout`) cho các RM qua `chaos_injector.py` để khóa và ghi tạm còn hiện được vài nhịp poll.
 * The chaos buttons on each RM panel arm **one-shot** flags (`crash_before_vote`, `crash_after_vote_log`, `crash_after_vote_reply`, `crash_after_commit_log`, `drop_response`) and ask for confirmation; "reset all" clears them. Coordinator flags (`crash_after_votes_collected`, `crash_after_decision_log`) are armed with `chaos_injector.py`. Killing and restarting a process is done with the Supervisor (or `docker compose kill/start`), not from the browser. / Các nút chaos trên panel RM bật cờ **one-shot** và hỏi xác nhận; "reset all" xóa cờ. Cờ của Coordinator bật bằng `chaos_injector.py`. Kill và restart tiến trình dùng Supervisor (hoặc `docker compose kill/start`), không làm từ trình duyệt.
 
@@ -519,13 +534,13 @@ Log prefixes are fixed: `[COORD]`, `[AIRLINE]`, `[HOTEL]`, `[SYSTEM]`. / Tiền 
 |---|---|---|---|
 | 1 | Student 3 (client `/book`) | Both panels: `VN123` and `REX_101` become **locked by Tx_x** with a tentative write; the merged trace shows two `VOTE_COMMIT`, then two `GLOBAL_COMMIT` | Locks and tentative writes disappear; each `available` drops by 1 |
 | 2 | Student 3 | Airline shows lock + tentative; Hotel row `SOLD_OUT_999` gets a `VOTE_ABORT` line with no lock; then Airline gets `GLOBAL_ABORT` | Airline lock released; `available` unchanged on both |
-| 3 | Student 3 (two concurrent `/book`) | `VJ456` locked by `Tx_101`; the trace shows `Tx_102` `VOTE_ABORT` (`Lock Conflict`) on Airline, then Tx_102's abort | `Tx_101`'s lock **stays** after Tx_102's abort; `VJ456` ends at 0 |
+| 3 | Student 3 (two concurrent `/book`) | After the first commit, Airline votes `VOTE_ABORT` (`Insufficient inventory`) for the second booking | `VJ456` ends at 0. To observe `Lock Conflict`, send overlapping `/prepare` requests directly to Airline. |
 | 4 | Student 3 arms the Hotel flag `crash_after_vote_reply`, Student 2 narrates | Hotel badge turns **OFFLINE**; after restart it is briefly `RECOVERING`, then `READY`; `REX_101` is still **locked by Tx_x** with its tentative write (rebuilt from the WAL) | After the Coordinator's decision the lock disappears; `available` drops by 1 on commit, unchanged on abort. Also run `crash_after_vote_log`: the Coordinator aborts, and the recovered lock is released with `GLOBAL_ABORT` |
 | 5 | Student 3 arms Hotel `crash_after_commit_log`, Student 2 narrates | Hotel goes **OFFLINE**; its last trace line is already `GLOBAL_COMMIT`, but `available` is not yet reduced; after restart `available` drops by exactly 1 | LSN REDO applied once; a re-sent `/commit` leaves the value unchanged |
-| 6 | Student 3 arms the Coordinator flag and kills it, Student 1 narrates | Coordinator tab is still a placeholder; use Coordinator logs/status separately. RM panels can still show their participant locks and WAL | Dashboard does not display Coordinator recovery until Student 1 integrates that tab |
+| 6 | Student 3 arms the Coordinator flag and kills it, Student 1 narrates | Coordinator tab cannot read the WAL while the process is down; RM panels still show both locks. After restart the tab shows the recovered WAL | `crash_after_decision_log`: both RMs commit. `crash_after_votes_collected`: both abort. The WAL ends with `TX_COMPLETE` and the locks disappear |
 | ★ | Student 3 | Trace shows only one `GLOBAL_COMMIT` per `tx_id` after a retry | `available` is deducted once |
 
-**Suggested roles for a full-team demo / Phân vai gợi ý khi demo nhóm:** Student 3 drives (`demo_scenarios.py` or the client); Student 1 explains the `[COORD]` log; Student 2 explains the RM tab, locks, WAL and recovery. The other dashboard tabs need their owners' integration before they can display module data. / Student 3 điều khiển (`demo_scenarios.py` hoặc client); Student 1 giải thích log `[COORD]`; Student 2 trình bày tab RM, khóa, WAL và phục hồi. Các tab còn lại cần chủ module tích hợp trước khi hiển thị dữ liệu.
+**Suggested roles for a full-team demo / Phân vai gợi ý khi demo nhóm:** Student 3 drives (`demo_scenarios.py` or the client); Student 1 explains the `[COORD]` log; Student 2 explains the RM tab, locks, WAL and recovery. Tab 1 displays the Coordinator WAL. / Student 3 điều khiển (`demo_scenarios.py` hoặc client); Student 1 giải thích log `[COORD]`; Student 2 trình bày tab RM, khóa, WAL và phục hồi. Các tab còn lại cần chủ module tích hợp trước khi hiển thị dữ liệu.
 
 ### 8.2 Independent demo per student / Demo độc lập của từng thành viên
 
@@ -549,7 +564,7 @@ Grading is per student. Because the modules only talk through the frozen HTTP co
 
 Everything above is scripted in `python -m rm_tools.rm_demo`, or runnable 100% by buttons on the dashboard via `python -m rm_tools.rm_workbench`; the manual steps are in `docs/demo_guide_student2.md`. / Toàn bộ nằm trong `python -m rm_tools.rm_demo` hoặc thao tác 100% trên Dashboard qua `python -m rm_tools.rm_workbench`; các bước làm tay ở `docs/demo_guide_student2.md`.
 
-**Student 2 dashboard tab / Tab dashboard của Student 2:** `client_chaos/dashboard/index.html` is one shared three-tab file. Only the Resource Managers tab is implemented here; it polls both RMs (`/health`, `/state`, `/wal`, `/chaos/config`) and, when launched with `rm_tools/rm_workbench.py`, also enables Student 2's standalone process controls, disk DB/WAL inspector, and simulated Coordinator buttons inside Tab 2. The Coordinator and Client/Chaos tabs are integration placeholders and do not make requests. **VI:** Dashboard dùng một file có ba tab. Trong phạm vi Student 2, chỉ tab Resource Managers hoạt động (khi mở kèm `rm_tools/rm_workbench.py` sẽ có thêm nút điều khiển tiến trình, đọc file đĩa và giả lập Coordinator của riêng Student 2); hai tab còn lại là khung chờ tích hợp, không gửi request.
+**Dashboard** · Tab 1 reads the live Coordinator WAL. Tab 2 retains the standalone RM workbench. Tab 3 is reserved for Student 3. / Tab 1 xem WAL thật, tab 2 giữ công cụ demo RM độc lập, tab 3 dành cho Student 3.
 
 ---
 

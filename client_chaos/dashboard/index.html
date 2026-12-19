@@ -456,14 +456,77 @@
     </nav>
 
     <section id="panel-student-1" role="tabpanel" aria-labelledby="tab-student-1" hidden>
-      <div class="placeholder">
-        <div class="placeholder-inner">
-          <div class="placeholder-icon" aria-hidden="true">S1</div>
-          <h2>TP Monitor · Coordinator</h2>
-          <p>Tab này dành cho phần của Student 1. Dashboard Student 2 không gọi Coordinator thật của Student 1; mọi thao tác mô phỏng Coordinator trong tab 2 chỉ dùng công cụ giả lập riêng của Student 2.</p>
-          <span class="placeholder-label">Chờ Student 1 tích hợp</span>
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">Student 1 · TP Monitor</div>
+          <h2>Nhật ký giao dịch 2PC</h2>
+          <p>30 bản ghi mới nhất. TX_COMPLETE xác nhận Airline và Hotel đều đã gửi ACK.</p>
+        </div>
+        <span class="status offline" id="coord-status" role="status">Đang kết nối</span>
+      </div>
+      <form class="connection-box" id="coord-form">
+        <div class="field">
+          <label for="coord-url">Coordinator URL</label>
+          <input id="coord-url" type="url" required value="http://127.0.0.1:8000">
+        </div>
+        <button class="button primary" type="submit">Kết nối</button>
+        <a class="button" id="coord-docs" target="_blank" rel="noopener">Mở API giao dịch ↗</a>
+      </form>
+      <div class="panel">
+        <div class="panel-body table-wrap">
+          <table>
+            <thead><tr><th>LSN</th><th>Giờ</th><th>Giao dịch</th><th>Sự kiện</th><th>Chi tiết</th></tr></thead>
+            <tbody id="coord-lines"></tbody>
+          </table>
         </div>
       </div>
+      <script>
+        (() => {
+          const byId = id => document.getElementById(id);
+          const badge = byId("coord-status");
+          const body = byId("coord-lines");
+          let base, busy = false;
+          async function refresh() {
+            if (busy || byId("panel-student-1").hidden) return;
+            busy = true;
+            const url = base;
+            try {
+              const response = await fetch(url + "/wal?limit=30", {signal: AbortSignal.timeout(2500)});
+              const data = await response.json();
+              if (url !== base) return;
+              if (!response.ok || data.server !== "COORD") throw Error();
+              body.replaceChildren();
+              for (const r of data.lines.reverse()) {
+                const row = body.insertRow();
+                const b = r.booking;
+                const info = b ? b.flight_id + " × " + b.flight_qty + " · " + b.hotel_id + " × " + b.hotel_qty
+                               : r.type === "WAIT" ? "Đang chờ phiếu" : r.message || "Đã nhận đủ ACK";
+                for (const value of [r.lsn, new Date(r.ts).toLocaleTimeString(), r.tx_id, r.type, info])
+                  row.insertCell().textContent = value;
+                if (r.type.startsWith("GLOBAL_"))
+                  row.cells[3].style.color = r.type === "GLOBAL_COMMIT" ? "var(--teal)" : "var(--red)";
+              }
+              if (!data.lines.length) body.insertRow().insertCell().textContent = "Chưa có giao dịch";
+              badge.className = "status ready";
+              badge.textContent = "READY";
+            } catch {
+              body.replaceChildren();
+              badge.className = "status offline";
+              badge.textContent = "Không đọc được WAL";
+            } finally { busy = false; }
+          }
+          function connect() {
+            const url = new URL(byId("coord-url").value);
+            if (!["http:", "https:"].includes(url.protocol)) return;
+            base = url.origin;
+            byId("coord-docs").href = base + "/docs";
+            refresh();
+          }
+          byId("coord-form").onsubmit = event => { event.preventDefault(); connect(); };
+          connect();
+          setInterval(refresh, 1000);
+        })();
+      </script>
     </section>
 
     <section id="panel-student-2" role="tabpanel" aria-labelledby="tab-student-2">

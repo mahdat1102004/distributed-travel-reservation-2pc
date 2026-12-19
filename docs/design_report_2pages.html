@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Báo cáo thiết kế: Đặt vé du lịch phân tán với 2PC</title>
+<style>
+@page{size:A4;margin:14mm 16mm}
+*{box-sizing:border-box}
+body{margin:0;font:10pt/1.43 "Segoe UI",Arial,sans-serif;color:#1c2430}
+h1{font-size:15.5pt;line-height:1.2;margin:0 0 1mm;color:#12355b}
+.sub{color:#556;margin:0 0 2.5mm;font-size:8.7pt}
+h2{font-size:10.9pt;margin:3.4mm 0 1.2mm;color:#12355b;border-bottom:.6pt solid #b9c6d6;padding-bottom:.4mm;break-after:avoid}
+p{margin:0 0 1.5mm}ul{margin:0 0 1.5mm;padding-left:4.5mm}li{margin-bottom:.6mm}
+table{width:100%;border-collapse:collapse;margin:1mm 0 2mm;font-size:9.2pt;line-height:1.34;break-inside:avoid}
+th,td{border:.5pt solid #b9c6d6;padding:.75mm 1.5mm;text-align:left;vertical-align:top}th{background:#eaf0f7}
+code{font:8.9pt Consolas,monospace}
+figure{margin:1mm 0 2mm;break-inside:avoid}figcaption{font-size:8.2pt;color:#556;text-align:center}
+svg{display:block;width:100%}svg text{font-family:"Segoe UI",Arial,sans-serif;fill:#1c2430}
+</style></head><body>
+<h1>Hệ thống đặt vé du lịch phân tán với Two-Phase Commit</h1>
+<p class="sub">Báo cáo thiết kế · Track B · Distributed Systems (INT1405), học kỳ 1, 2026–2027 · PTIT TP. Hồ Chí Minh</p>
+
+<h2>1. Mục tiêu và kiến trúc</h2>
+<p>Khách đặt một chuyến đi gồm một chuyến bay và một phòng khách sạn, nằm trên hai cơ sở dữ liệu độc lập. Hệ thống bảo đảm cả hai chỗ cùng được giữ, hoặc không chỗ nào bị trừ, kể cả khi có tranh chấp, mất kết nối hay tiến trình bị sập. TP Monitor (Hình 1-10, Tanenbaum) là nơi duy nhất ra quyết định. Mỗi Resource Manager (RM) tự quản lý dữ liệu, khóa và nhật ký của mình. Ba dịch vụ chạy thành ba tiến trình hoặc ba container, giao tiếp bằng HTTP/JSON và không dùng chung ổ đĩa.</p>
+<figure><svg viewBox="0 0 720 212" role="img" aria-label="Kiến trúc và máy trạng thái">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#456"/></marker></defs>
+<g fill="#f4f7fb" stroke="#12355b"><rect x="62" y="6" width="130" height="28" rx="4"/><rect x="38" y="76" width="178" height="42" rx="4" fill="#dfe9f5"/><rect x="4" y="160" width="114" height="44" rx="4"/><rect x="136" y="160" width="114" height="44" rx="4"/></g>
+<g font-size="11" text-anchor="middle"><text x="127" y="24">Client</text><text x="127" y="94" font-weight="600">TP Monitor :8000</text><text x="127" y="109" font-size="9.5">coord_wal.log</text><text x="61" y="179" font-weight="600">Airline RM :8001</text><text x="61" y="195" font-size="9.5">WAL + DB</text><text x="193" y="179" font-weight="600">Hotel RM :8002</text><text x="193" y="195" font-size="9.5">WAL + DB</text></g>
+<g stroke="#456" fill="none" marker-end="url(#a)"><path d="M127 34V74"/><path d="M90 118L66 158"/><path d="M164 118L188 158"/></g>
+<g font-size="9.5"><text x="134" y="50">/book, hoặc</text><text x="134" y="62">BEGIN / END / ABORT</text><text x="127" y="137" text-anchor="middle">prepare</text><text x="127" y="149" text-anchor="middle">commit / abort</text></g>
+<path d="M266 4V208" stroke="#b9c6d6"/>
+<g fill="#f4f7fb" stroke="#12355b"><rect x="350" y="26" width="64" height="24" rx="12"/><rect x="350" y="96" width="64" height="24" rx="12"/><rect x="290" y="176" width="74" height="24" rx="12" fill="#dff1e6"/><rect x="400" y="176" width="74" height="24" rx="12" fill="#f8e3e1"/>
+<rect x="580" y="26" width="64" height="24" rx="12"/><rect x="580" y="96" width="64" height="24" rx="12"/><rect x="522" y="176" width="84" height="24" rx="12" fill="#dff1e6"/><rect x="626" y="176" width="84" height="24" rx="12" fill="#f8e3e1"/></g>
+<g font-size="10.5" text-anchor="middle"><text x="382" y="14" font-weight="600">Coordinator</text><text x="612" y="14" font-weight="600">Participant (RM)</text><text x="382" y="42">INIT</text><text x="382" y="112">WAIT</text><text x="327" y="192">COMMIT</text><text x="437" y="192">ABORT</text><text x="612" y="42">INIT</text><text x="612" y="112">READY</text><text x="564" y="192">COMMITTED</text><text x="668" y="192">ABORTED</text></g>
+<g stroke="#456" fill="none" marker-end="url(#a)"><path d="M382 50V94"/><path d="M368 120L335 174"/><path d="M396 120L430 174"/><path d="M612 50V94"/><path d="M598 120L570 174"/><path d="M626 120L656 174"/><path d="M644 38C694 44 698 120 682 174"/></g>
+<g font-size="9"><text x="388" y="70">END: gửi</text><text x="388" y="82">VOTE_REQUEST</text><text x="346" y="140" text-anchor="end">đủ 2 phiếu</text><text x="346" y="151" text-anchor="end">thuận</text><text x="426" y="140">từ chối, lỗi</text><text x="426" y="151">hoặc quá hạn</text><text x="606" y="70" text-anchor="end">khóa, ghi tạm,</text><text x="606" y="82" text-anchor="end">VOTE_COMMIT</text><text x="574" y="142" text-anchor="end">GLOBAL_COMMIT</text><text x="613" y="153" text-anchor="middle">GLOBAL_</text><text x="613" y="164" text-anchor="middle">ABORT</text><text x="652" y="72">VOTE_</text><text x="652" y="84">ABORT</text></g>
+</svg><figcaption>Hình 1. Kiến trúc (trái) và máy trạng thái của hai phía trong 2PC (phải), theo Hình 8-18 của Tanenbaum.</figcaption></figure>
+
+<h2>2. Giao thức 2PC</h2>
+<ul>
+<li><b>BEGIN_TRANSACTION</b> cấp <code>tx_id</code> dạng UUID, ghi thông tin chuyến đi và idempotency token vào WAL. <b>END_TRANSACTION</b> chạy 2PC. <b>ABORT_TRANSACTION</b> hủy khi chưa có quyết định commit. <code>/book</code> gộp BEGIN và END cho client.</li>
+<li><b>Pha 1.</b> Coordinator ghi <code>WAIT</code> rồi gửi <code>/prepare</code> song song tới hai RM. RM kiểm tra chỗ, khóa tài nguyên, ghi tạm giá trị mới và ghi phiếu xuống đĩa trước khi trả lời. Hạn chờ phiếu là 5 giây.</li>
+<li><b>Pha 2.</b> Chỉ khi đủ hai phiếu thuận, Coordinator mới ghi <code>GLOBAL_COMMIT</code>. Mọi trường hợp khác là <code>GLOBAL_ABORT</code>. Quyết định được fsync trước khi gửi và được gửi lại tới khi cả hai RM trả ACK. Sau đó Coordinator ghi <code>TX_COMPLETE</code>.</li>
+</ul>
+
+<h2>3. Đồng thời và gửi lại yêu cầu</h2>
+<p><b>Khóa.</b> Mỗi RM khóa độc quyền theo mã chuyến bay hoặc loại phòng từ lúc bỏ phiếu thuận đến khi có quyết định. Yêu cầu đụng khóa bị từ chối ngay, nên hai RM không thể chờ nhau thành deadlock. Coordinator xếp hàng các chuyến đi dùng chung tài nguyên, luôn lấy khóa chuyến bay trước khách sạn. Nhờ vậy, khi hai RM hoạt động bình thường, yêu cầu đến sau chỉ bị hủy vì hết chỗ chứ không vì đụng khóa tạm thời.</p>
+<p><b>Idempotency.</b> Token nằm trong cùng bản ghi WAL với <code>START_2PC</code>. Gửi lại cùng token và dữ liệu trả về giao dịch cũ, kể cả sau khi Coordinator khởi động lại. Dùng lại token với dữ liệu khác bị trả HTTP 409. Ở RM, <code>/commit</code> lặp lại với cùng <code>tx_id</code> chỉ trả ACK và không trừ chỗ lần nữa.</p>
+
+<h2>4. Write-ahead log và phục hồi</h2>
+<p>Nhật ký là tệp JSON Lines chỉ ghi nối đuôi, mỗi dòng có số thứ tự LSN tăng dần. Quy tắc chung: ghi và fsync trước, gửi thông điệp hoặc sửa dữ liệu chính sau.</p>
+<table><tr><th style="width:15%">Dịch vụ</th><th style="width:37%">Bản ghi</th><th>Khi khởi động lại</th></tr>
+<tr><td>Coordinator</td><td><code>START_2PC</code>, <code>WAIT</code>, <code>GLOBAL_COMMIT</code> hoặc <code>GLOBAL_ABORT</code>, <code>TX_COMPLETE</code></td><td>Chưa có quyết định thì ghi <code>GLOBAL_ABORT</code> trước khi nhận yêu cầu mới. Có quyết định nhưng thiếu <code>TX_COMPLETE</code> thì gửi lại.</td></tr>
+<tr><td>Airline, Hotel</td><td><code>VOTE_COMMIT</code> kèm giá trị trước và sau, <code>VOTE_ABORT</code>, <code>GLOBAL_COMMIT</code>, <code>GLOBAL_ABORT</code></td><td>Áp dụng lại các commit có LSN lớn hơn <code>applied_lsn</code>. Dựng lại khóa của giao dịch ở READY, rồi hỏi Coordinator quyết định.</td></tr></table>
+<p>RM lưu giá trị tuyệt đối sau khi trừ, không lưu phép trừ, nên áp dụng lại nhiều lần vẫn cho cùng kết quả. Dòng cuối bị ghi dở do sập được cắt bỏ. Coordinator còn giữ bản sao dòng cuối kèm SHA-256 (<code>coord_wal.last</code>) để khôi phục một quyết định bị cắt cụt. Nếu hỏng ở giữa tệp, Coordinator dừng thay vì đoán. RM hỏi về một <code>tx_id</code> mà Coordinator không biết sẽ nhận <code>GLOBAL_ABORT</code> (presumed abort), và câu trả lời này cũng được ghi WAL trước.</p>
+
+<h2>5. Kiểm chứng sự cố</h2>
+<p>Các kịch bản dưới đây chạy trên Docker Compose với ba container và ba volume riêng. Sau mỗi kịch bản, script kiểm tra tồn kho, khóa còn sót và bản ghi <code>TX_COMPLETE</code>. Trace đầy đủ nằm trong <code>docs/sample_trace_output.txt</code>.</p>
+<table><tr><th style="width:5%">#</th><th style="width:43%">Tình huống</th><th>Kết quả quan sát được</th></tr>
+<tr><td>1</td><td>Đặt thành công, rồi gửi lại cùng token</td><td>Commit ở cả hai RM, mỗi kho giảm đúng 1</td></tr>
+<tr><td>2</td><td>Khách sạn hết phòng</td><td>Airline hủy ghi tạm, tồn kho không đổi</td></tr>
+<tr><td>3</td><td>Hai khách cùng đặt ghế cuối</td><td>Một commit, một abort, ghế về 0</td></tr>
+<tr><td>4</td><td>Hotel sập sau khi gửi phiếu, hoặc sau khi ghi phiếu nhưng chưa gửi</td><td>Lần lượt commit và abort. Hai RM luôn thống nhất sau khi Hotel chạy lại</td></tr>
+<tr><td>5</td><td>Hotel sập sau khi ghi <code>GLOBAL_COMMIT</code>, trước khi sửa DB</td><td>Phục hồi từ WAL, trừ đúng một lần</td></tr>
+<tr><td>6</td><td>Coordinator sập trước hoặc sau khi ghi quyết định</td><td>Hai RM giữ khóa và từ chối yêu cầu khác. Sau khi chạy lại: abort nếu chưa ghi, commit nếu đã ghi</td></tr>
+<tr><td>+</td><td>Đóng băng container Hotel (mô phỏng timeout)</td><td>Hết 5 giây thì abort, Airline nhả khóa</td></tr></table>
+<p>Bộ kiểm thử tự động có 40 ca, đạt toàn bộ trên Linux (container, Python 3.11) và Windows (Python 3.14). Trong đó có ca gửi đồng thời 30 yêu cầu khi còn 3 phòng: đúng 3 commit và 27 abort.</p>
+
+<h2>6. Lựa chọn thiết kế và giới hạn</h2>
+<ul>
+<li><b>2PC có thể bị chặn.</b> Nếu Coordinator sập khi RM ở READY, RM phải giữ khóa đến khi Coordinator chạy lại. Nhóm chọn cách này vì đơn giản và an toàn. Để các RM tự hỏi nhau (mục 8.5.1) sẽ giảm thời gian chặn nhưng không loại bỏ được.</li>
+<li><b>BEGIN nhận sẵn dữ liệu chuyến đi.</b> Giao dịch luôn gồm đúng hai thao tác trừ chỗ, nên READ và WRITE của Hình 1-8 không được tách thành API riêng. Đổi lại, khóa chỉ bị giữ trong lúc chạy 2PC.</li>
+<li><b>Mất kết nối ở pha 1 thì hủy ngay.</b> Khách biết kết quả sớm, nhưng một lỗi mạng ngắn cũng làm hủy chuyến. Biến <code>COORD_RETRY_TRANSPORT=1</code> cho phép thử lại đến hết hạn chờ. Pha 2 luôn thử lại.</li>
+<li><b>Khóa thô.</b> Mỗi chuyến bay hoặc loại phòng chỉ xử lý một giao dịch tại một thời điểm, dù còn nhiều chỗ. Khóa theo từng ghế sẽ cho thông lượng cao hơn.</li>
+<li><b>Một Coordinator, không có bản dự phòng.</b> Các API không có xác thực và chỉ dành cho demo. Việc chèn lỗi mô phỏng sập tiến trình, chưa thử mất điện vật lý.</li>
+</ul>
+
+<h2>7. Phân công</h2>
+<table><tr><th style="width:15%">Thành viên</th><th>Module</th><th style="width:37%">Trạng thái trong phiên bản này</th></tr>
+<tr><td>Student 1</td><td>TP Monitor, 2PC Coordinator, WAL và phục hồi (<code>coordinator/</code>)</td><td>Hoàn thành</td></tr>
+<tr><td>Student 2</td><td>Airline và Hotel RM (<code>resource_managers/</code>, <code>rm_tools/</code>)</td><td>Hoàn thành</td></tr>
+<tr><td>Student 3</td><td>Client đồng thời, công cụ chèn lỗi (<code>client_chaos/</code>)</td><td>Chưa tích hợp. Mục 5 dùng API chaos có sẵn và lệnh Docker</td></tr></table>
+</body></html>

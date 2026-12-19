@@ -6,6 +6,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+COPY coordinator ./coordinator
 COPY common ./common
 COPY resource_managers ./resource_managers
 
