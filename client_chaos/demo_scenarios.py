@@ -13,6 +13,7 @@ from pathlib import Path
 
 import requests
 
+from common import config
 from client_chaos import supervisor as sup
 from client_chaos import chaos_injector as chaos
 from client_chaos.rpc_client import book_trip, run_concurrent, summary
@@ -204,6 +205,28 @@ def s9_idempotency_timeout():
     expect(n > 1, "naive tạo double-charging -> chứng minh vì sao cần idempotency token")
 
 
+def s10_participant_slow_vote():
+    """HOTEL sống nhưng trả phiếu trễ hơn hạn chờ của coordinator -> GLOBAL_ABORT, phiếu trễ vô hiệu."""
+    limit = config.COORDINATOR_TIMEOUT               # hạn chờ phiếu, mặc định 5s
+    chaos.delay("HOTEL", int(limit * 1000) + 1000)   # HOTEL trả lời muộn hơn hạn 1s
+    start = time.monotonic()
+    r = book_trip("VN123", "REX_101", timeout=limit + 3)
+    took = time.monotonic() - start
+    chaos.delay("HOTEL", 0)
+    expect(r["status"] == "ABORTED" and "timeout" in r["message"].lower() and took >= limit,
+           f"coordinator chờ {took:.1f}s, quá hạn {limit:g}s -> GLOBAL_ABORT")
+    deadline = time.monotonic() + 10
+    while r["tx_id"] not in rm_state("HOTEL")["tx_history"]:   # chờ HOTEL xử lý xong request trễ
+        if time.monotonic() > deadline:
+            raise AssertionError("HOTEL không xử lý request trễ")
+        time.sleep(0.2)
+    wait_quiet()
+    expect(rm_state("HOTEL")["tx_history"][r["tx_id"]]["state"] == "ABORTED",
+           "phiếu trễ của HOTEL không đổi được quyết định, HOTEL cũng abort")
+    expect(available("AIRLINE", "VN123") == 10 and available("HOTEL", "REX_101") == 5,
+           "cả hai RM rollback: VN123=10, REX_101=5")
+
+
 SCENARIOS = {
     1: ("Happy path + gửi lại cùng token", s1_happy_path),
     2: ("Participant VOTE_ABORT -> GLOBAL_ABORT", s2_vote_abort),
@@ -214,6 +237,7 @@ SCENARIOS = {
     7: ("Coordinator crash ở WAIT (blocking) + recovery", s7_coordinator_crash_wait),
     8: ("Coordinator crash sau GLOBAL_COMMIT log + recovery", s8_coordinator_crash_commit),
     9: ("Timeout + retry: idempotency vs naive", s9_idempotency_timeout),
+    10: ("Participant trả phiếu quá hạn (vote timeout)", s10_participant_slow_vote),
 }
 
 
