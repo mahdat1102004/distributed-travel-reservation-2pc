@@ -47,6 +47,8 @@ def book_trip(flight_id, hotel_id, flight_qty=1, hotel_qty=1, token=None,
             continue
         if r.status_code == 409:                                                  # (4) token bị dùng sai
             raise ValueError(f"Token {token[:8]} đã dùng cho booking khác: {r.text}")
+        if 400 <= r.status_code < 500:                                            # yêu cầu sai -> gửi lại vô ích
+            raise ValueError(f"Yêu cầu không hợp lệ (HTTP {r.status_code}): {r.text[:200]}")
         if r.status_code != 200:
             log(f"{label}HTTP {r.status_code} lần {attempt}: {r.text[:120]}")
             time.sleep(min(0.3 * attempt, 2.0))
@@ -60,7 +62,7 @@ def book_trip(flight_id, hotel_id, flight_qty=1, hotel_qty=1, token=None,
             return dict(token=token, tx_id=data["tx_id"], status=data["status"],
                         attempts=attempt, tx_ids=seen_tx, message=data.get("message"))
         log(f"{label}IN_PROGRESS {data['tx_id'][:11]} -> hỏi lại sau")              # (6) đang chạy 2PC
-        time.sleep(0.3)
+        time.sleep(min(0.3 * attempt, 2.0))
     log(f"{label}hết {max_retries} lần thử, KHÔNG BIẾT kết quả (token {token[:8]})")
     return dict(token=token, tx_id=seen_tx[-1] if seen_tx else None, status="UNKNOWN",
                 attempts=max_retries, tx_ids=seen_tx, message=None)

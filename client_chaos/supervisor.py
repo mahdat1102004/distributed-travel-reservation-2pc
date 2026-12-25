@@ -3,7 +3,7 @@
 Dùng như module:  from client_chaos import supervisor; supervisor.start("HOTEL")
 Hoặc chạy thử:    python -m client_chaos.supervisor
 """
-import os, sys, time, shutil, subprocess, threading
+import os, sys, time, shutil, socket, subprocess, threading
 from pathlib import Path
 import requests
 
@@ -36,10 +36,20 @@ def _pump(stream):
             print(line, end="", flush=True)
 
 
+def _check_port_free(name):
+    """Báo lỗi nếu cổng đang bị một server cũ chiếm (nếu không sẽ nói chuyện nhầm với nó)."""
+    try:
+        socket.create_connection(("127.0.0.1", PORTS[name]), timeout=0.3).close()
+    except OSError:
+        return                                   # không ai nghe ở cổng này -> dùng được
+    raise RuntimeError(f"Cổng {PORTS[name]} ({name}) đang bị chiếm. Hãy tắt server cũ rồi chạy lại.")
+
+
 def start(name):
     """Khởi động service nếu nó chưa chạy."""
     if name in _procs and _procs[name].poll() is None:
         return                                   # poll() is None = còn sống -> khỏi start lại
+    _check_port_free(name)
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"                # in log ngay, không giữ trong bộ đệm
     env["PYTHONIOENCODING"] = "utf-8"
@@ -104,6 +114,8 @@ def start_all(fresh=False):
     """Bật cả 3 service. fresh=True: xoá storage trước để bắt đầu từ dữ liệu seed."""
     if fresh:
         stop_all()
+        for n in ALL:
+            _check_port_free(n)                  # kiểm tra trước khi xoá storage
         shutil.rmtree(STORAGE, ignore_errors=True)
     for n in ALL:
         start(n)
