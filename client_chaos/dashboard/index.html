@@ -371,8 +371,11 @@
     .chaos-flag.armed { border-color: rgba(255,123,131,.36); background: rgba(255,123,131,.09); color: var(--red); }
     .panel-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(38,54,80,.72); }
     .panel-actions .button { min-height: 31px; padding: 0 9px; font-size: 10px; }
-    .panel-error { display: none; margin: 12px 17px 0; padding: 9px 10px; border: 1px solid rgba(255,123,131,.25); border-radius: 8px; background: rgba(255,123,131,.07); color: #ffabb0; font-size: 11px; overflow-wrap: anywhere; }
-    .panel-error.visible { display: block; }
+    .panel-error { display: none; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 12px 17px 0; padding: 9px 10px; border: 1px solid rgba(255,123,131,.25); border-radius: 8px; background: rgba(255,123,131,.07); color: #ffabb0; font-size: 11px; overflow-wrap: anywhere; }
+    .panel-error.visible { display: flex; }
+    .panel-error-text { flex: 1; white-space: pre-line; }
+    .panel-error-dismiss { flex-shrink: 0; border: 0; padding: 0 3px; background: transparent; color: #ffabb0; font-size: 14px; line-height: 1; opacity: .75; }
+    .panel-error-dismiss:hover { opacity: 1; }
 
     .disk-box {
       margin-top: 12px;
@@ -456,77 +459,14 @@
     </nav>
 
     <section id="panel-student-1" role="tabpanel" aria-labelledby="tab-student-1" hidden>
-      <div class="section-heading">
-        <div>
-          <div class="eyebrow">Student 1 · TP Monitor</div>
-          <h2>Nhật ký giao dịch 2PC</h2>
-          <p>30 bản ghi mới nhất. TX_COMPLETE xác nhận Airline và Hotel đều đã gửi ACK.</p>
-        </div>
-        <span class="status offline" id="coord-status" role="status">Đang kết nối</span>
-      </div>
-      <form class="connection-box" id="coord-form">
-        <div class="field">
-          <label for="coord-url">Coordinator URL</label>
-          <input id="coord-url" type="url" required value="http://127.0.0.1:8000">
-        </div>
-        <button class="button primary" type="submit">Kết nối</button>
-        <a class="button" id="coord-docs" target="_blank" rel="noopener">Mở API giao dịch ↗</a>
-      </form>
-      <div class="panel">
-        <div class="panel-body table-wrap">
-          <table>
-            <thead><tr><th>LSN</th><th>Giờ</th><th>Giao dịch</th><th>Sự kiện</th><th>Chi tiết</th></tr></thead>
-            <tbody id="coord-lines"></tbody>
-          </table>
+      <div class="placeholder">
+        <div class="placeholder-inner">
+          <div class="placeholder-icon" aria-hidden="true">S1</div>
+          <h2>TP Monitor · Coordinator</h2>
+          <p>Tab này dành cho phần của Student 1. Dashboard Student 2 không gọi Coordinator thật của Student 1; mọi thao tác mô phỏng Coordinator trong tab 2 chỉ dùng công cụ giả lập riêng của Student 2.</p>
+          <span class="placeholder-label">Chờ Student 1 tích hợp</span>
         </div>
       </div>
-      <script>
-        (() => {
-          const byId = id => document.getElementById(id);
-          const badge = byId("coord-status");
-          const body = byId("coord-lines");
-          let base, busy = false;
-          async function refresh() {
-            if (busy || byId("panel-student-1").hidden) return;
-            busy = true;
-            const url = base;
-            try {
-              const response = await fetch(url + "/wal?limit=30", {signal: AbortSignal.timeout(2500)});
-              const data = await response.json();
-              if (url !== base) return;
-              if (!response.ok || data.server !== "COORD") throw Error();
-              body.replaceChildren();
-              for (const r of data.lines.reverse()) {
-                const row = body.insertRow();
-                const b = r.booking;
-                const info = b ? b.flight_id + " × " + b.flight_qty + " · " + b.hotel_id + " × " + b.hotel_qty
-                               : r.type === "WAIT" ? "Đang chờ phiếu" : r.message || "Đã nhận đủ ACK";
-                for (const value of [r.lsn, new Date(r.ts).toLocaleTimeString(), r.tx_id, r.type, info])
-                  row.insertCell().textContent = value;
-                if (r.type.startsWith("GLOBAL_"))
-                  row.cells[3].style.color = r.type === "GLOBAL_COMMIT" ? "var(--teal)" : "var(--red)";
-              }
-              if (!data.lines.length) body.insertRow().insertCell().textContent = "Chưa có giao dịch";
-              badge.className = "status ready";
-              badge.textContent = "READY";
-            } catch {
-              body.replaceChildren();
-              badge.className = "status offline";
-              badge.textContent = "Không đọc được WAL";
-            } finally { busy = false; }
-          }
-          function connect() {
-            const url = new URL(byId("coord-url").value);
-            if (!["http:", "https:"].includes(url.protocol)) return;
-            base = url.origin;
-            byId("coord-docs").href = base + "/docs";
-            refresh();
-          }
-          byId("coord-form").onsubmit = event => { event.preventDefault(); connect(); };
-          connect();
-          setInterval(refresh, 1000);
-        })();
-      </script>
     </section>
 
     <section id="panel-student-2" role="tabpanel" aria-labelledby="tab-student-2">
@@ -545,19 +485,19 @@
       <form class="connection-box" id="connection-form">
         <div class="field">
           <label for="airline-url">Airline RM URL</label>
-          <input id="airline-url" name="airline" type="url" value="http://127.0.0.1:8001" spellcheck="false">
+          <input id="airline-url" name="airline" type="url" value="http://127.0.0.1:8001" spellcheck="false" required>
         </div>
         <div class="field">
           <label for="hotel-url">Hotel RM URL</label>
-          <input id="hotel-url" name="hotel" type="url" value="http://127.0.0.1:8002" spellcheck="false">
+          <input id="hotel-url" name="hotel" type="url" value="http://127.0.0.1:8002" spellcheck="false" required>
         </div>
         <div class="field">
           <label for="mock-url">Mock Coordinator URL</label>
-          <input id="mock-url" name="mock" type="url" value="http://127.0.0.1:8000" spellcheck="false">
+          <input id="mock-url" name="mock" type="url" value="http://127.0.0.1:8000" spellcheck="false" required>
         </div>
         <div class="field">
           <label for="workbench-url">Workbench URL (<code>rm_workbench</code>)</label>
-          <input id="workbench-url" name="workbench" type="url" value="http://127.0.0.1:8005" spellcheck="false">
+          <input id="workbench-url" name="workbench" type="url" value="http://127.0.0.1:8005" spellcheck="false" required>
         </div>
         <button class="button" type="submit">Lưu địa chỉ</button>
       </form>
@@ -680,15 +620,18 @@
             </div>
             <div class="rpc-row">
               <span class="rpc-row-label">Phase 2</span>
-              <button class="button small" id="btn-commit-airline" type="button">Commit AIRLINE</button>
-              <button class="button small" id="btn-commit-hotel" type="button">Commit HOTEL</button>
-              <button class="button small primary" id="btn-commit-both" type="button">2. Global Commit</button>
+              <button class="button small" id="btn-commit-airline" type="button" title="Gửi trực tiếp POST /commit tới AIRLINE để test thủ công (bỏ qua kiểm tra phiếu 2PC)">Commit AIRLINE</button>
+              <button class="button small" id="btn-commit-hotel" type="button" title="Gửi trực tiếp POST /commit tới HOTEL để test thủ công (bỏ qua kiểm tra phiếu 2PC)">Commit HOTEL</button>
+              <button class="button small primary" id="btn-commit-both" type="button" title="Chỉ ghi GLOBAL_COMMIT và gửi /commit khi cả AIRLINE và HOTEL đều đã VOTE_COMMIT">2. Global Commit</button>
             </div>
             <div class="rpc-row">
               <span class="rpc-row-label">Rollback</span>
-              <button class="button small" id="btn-abort-airline" type="button">Abort AIRLINE</button>
-              <button class="button small" id="btn-abort-hotel" type="button">Abort HOTEL</button>
-              <button class="button small danger" id="btn-abort-both" type="button">2. Global Abort</button>
+              <button class="button small" id="btn-abort-airline" type="button" title="Gửi trực tiếp POST /abort tới AIRLINE để test thủ công">Abort AIRLINE</button>
+              <button class="button small" id="btn-abort-hotel" type="button" title="Gửi trực tiếp POST /abort tới HOTEL để test thủ công">Abort HOTEL</button>
+              <button class="button small danger" id="btn-abort-both" type="button" title="Ghi GLOBAL_ABORT vào Mock rồi gửi /abort tới cả AIRLINE và HOTEL">2. Global Abort</button>
+            </div>
+            <div style="color:var(--muted);font-size:10px;line-height:1.45;">
+              <code>2. Global Commit</code> chỉ gửi lệnh khi cả hai RM đều đã <code>VOTE_COMMIT</code> và Mock ghi được quyết định. Các nút <code>Commit/Abort AIRLINE</code>, <code>HOTEL</code> gửi thẳng tới từng RM để test thủ công (bỏ qua kiểm tra phiếu).
             </div>
             <div class="rpc-row">
               <span class="rpc-row-label">Mock Tx</span>
@@ -767,8 +710,8 @@
       ];
       const storageKey = "travel-2pc-rm-dashboard-urls-v2";
       const managerData = {
-        AIRLINE: { status: "OFFLINE", state: null, wal: [], error: "", lastSuccess: null, disk: null, showDisk: false },
-        HOTEL: { status: "OFFLINE", state: null, wal: [], error: "", lastSuccess: null, disk: null, showDisk: false }
+        AIRLINE: { status: "OFFLINE", state: null, wal: [], error: "", actionError: "", lastSuccess: null, disk: null, showDisk: false },
+        HOTEL: { status: "OFFLINE", state: null, wal: [], error: "", actionError: "", lastSuccess: null, disk: null, showDisk: false }
       };
 
       const defaultWorkbenchUrl = "http://127.0.0.1:8005";
@@ -786,7 +729,10 @@
       let activeScenarioId = 1;
       let scenarioRunning = false;
       let scenarioAbortRequested = false;
+      let activeStep = null;
+      let autoDetectedWorkbenchUrl = null;
       const stepStates = {};
+      const txVotes = {};
 
       let hasSavedWorkbench = false;
       try {
@@ -911,6 +857,13 @@
         body.append(diskBox);
 
         const error = element("div", "panel-error");
+        error.append(element("span", "panel-error-text", ""));
+        const dismissBtn = element("button", "panel-error-dismiss", "×");
+        dismissBtn.type = "button";
+        dismissBtn.dataset.dismissError = "true";
+        dismissBtn.title = "Đóng thông báo lỗi";
+        dismissBtn.setAttribute("aria-label", "Đóng thông báo lỗi");
+        error.append(dismissBtn);
         card.append(header, meta, error, body);
         managerGrid.append(card);
       }
@@ -955,8 +908,10 @@
         const data = managerData[name];
         const card = document.getElementById("manager-" + name);
         const errorNode = card.querySelector(".panel-error");
-        errorNode.textContent = data.error;
-        errorNode.classList.toggle("visible", Boolean(data.error));
+        const errorText = [data.actionError, data.error].filter(Boolean).join("\n");
+        errorNode.querySelector(".panel-error-text").textContent = errorText;
+        errorNode.querySelector(".panel-error-dismiss").hidden = !data.actionError;
+        errorNode.classList.toggle("visible", Boolean(errorText));
         card.querySelector(".lsn-value").textContent = data.state ? escapeText(data.state.applied_lsn) : "—";
         card.querySelector(".time-value").textContent = data.lastSuccess ? new Date(data.lastSuccess).toLocaleTimeString() : "—";
 
@@ -1115,6 +1070,13 @@
         );
       }
 
+      function formatHttpError(res) {
+        const detail = res && res.body && typeof res.body === "object" && res.body.detail
+          ? res.body.detail
+          : (res && res.text ? res.text : "");
+        return "HTTP " + res.status + (detail ? ": " + detail : "");
+      }
+
       async function requestJson(url, options = {}, timeoutMs = 2500) {
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -1128,6 +1090,11 @@
             body = text;
           }
           return { ok: response.ok, status: response.status, body, text };
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            throw new Error("Hết thời gian chờ (" + timeoutMs + "ms)");
+          }
+          throw err;
         } finally {
           window.clearTimeout(timer);
         }
@@ -1140,9 +1107,13 @@
           const res = await requestJson(wbBase + "/workbench/disk/" + name, {}, 2500);
           if (res.ok && res.body) {
             managerData[name].disk = res.body;
+          } else if (openBox) {
+            addTrace("[WORKBENCH] Không đọc được file đĩa " + name + ": " + formatHttpError(res), "err");
           }
-        } catch (_) {
-          // Workbench may be offline.
+        } catch (err) {
+          if (openBox) {
+            addTrace("[WORKBENCH] Lỗi kết nối khi đọc file đĩa " + name + ": " + (err && err.message ? err.message : "request failed"), "err");
+          }
         }
         renderDiskBox(name);
       }
@@ -1229,6 +1200,7 @@
         try {
           const res = await requestJson(originUrl + "/workbench/status", {}, 1200);
           if (res.ok && res.body && res.body.ok === true) {
+            autoDetectedWorkbenchUrl = originUrl;
             urls.WORKBENCH = originUrl;
             document.getElementById("workbench-url").value = originUrl;
           }
@@ -1240,16 +1212,25 @@
       async function workbenchAction(path, label) {
         const wbBase = urls.WORKBENCH.replace(/\/+$/, "");
         addTrace("[WORKBENCH] " + label + "…", "info");
-        const res = await requestJson(wbBase + path, { method: "POST" }, 20000);
+        let res;
+        try {
+          res = await requestJson(wbBase + path, { method: "POST" }, 20000);
+        } catch (err) {
+          const detail = err && err.message ? err.message : "Không kết nối được Workbench";
+          addTrace("[WORKBENCH] Lỗi kết nối khi " + label + ": " + detail, "err");
+          throw err;
+        }
         if (!res.ok) {
           const detail = res.body && res.body.detail ? res.body.detail : res.text;
-          addTrace("[WORKBENCH] Lỗi " + label + ": " + detail, "err");
+          addTrace("[WORKBENCH] Lỗi " + label + ": " + (detail || ("HTTP " + res.status)), "err");
           throw new Error(detail || ("HTTP " + res.status));
         }
         if (path === "/workbench/reset") {
           clearAllStepTicks();
+          Object.keys(txVotes).forEach((key) => delete txVotes[key]);
           rmNames.forEach((rm) => {
             managerData[rm].disk = null;
+            managerData[rm].actionError = "";
           });
           renderScenarios();
         }
@@ -1260,14 +1241,21 @@
 
       async function sendMockDecision(txId, decision) {
         const mockBase = urls.MOCK.replace(/\/+$/, "");
-        const res = await requestJson(mockBase + "/mock/decision", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tx_id: txId, decision })
-        }, 3000);
+        let res;
+        try {
+          res = await requestJson(mockBase + "/mock/decision", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tx_id: txId, decision })
+          }, 3000);
+        } catch (err) {
+          const detail = err && err.message ? err.message : "Không kết nối được Mock Coordinator";
+          addTrace("[MOCK] Lỗi kết nối khi đặt quyết định " + txId + ": " + detail, "err");
+          throw err;
+        }
         if (!res.ok) {
-          addTrace("[MOCK] Lỗi đặt quyết định: HTTP " + res.status, "err");
-          throw new Error("Mock decision HTTP " + res.status);
+          addTrace("[MOCK] Lỗi đặt quyết định: " + formatHttpError(res), "err");
+          throw new Error("Mock decision " + formatHttpError(res));
         }
         addTrace("[MOCK] Tx " + txId + " -> " + decision, "info");
         await refreshWorkbench();
@@ -1276,23 +1264,43 @@
 
       async function setMockDefault(decision) {
         const mockBase = urls.MOCK.replace(/\/+$/, "");
-        const res = await requestJson(mockBase + "/mock/default", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ decision })
-        }, 3000);
+        let res;
+        try {
+          res = await requestJson(mockBase + "/mock/default", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ decision })
+          }, 3000);
+        } catch (err) {
+          const detail = err && err.message ? err.message : "Không kết nối được Mock Coordinator";
+          addTrace("[MOCK] Lỗi kết nối khi đổi default decision: " + detail, "err");
+          throw err;
+        }
         if (!res.ok) {
-          addTrace("[MOCK] Không đổi được default decision: HTTP " + res.status, "err");
-          throw new Error("Mock default HTTP " + res.status);
+          addTrace("[MOCK] Không đổi được default decision: " + formatHttpError(res), "err");
+          throw new Error("Mock default " + formatHttpError(res));
         }
         addTrace("[MOCK] Default decision = " + decision, "info");
         await refreshWorkbench();
         return res.body;
       }
 
+      function getObservedVote(name, txId) {
+        const state = managerData[name].state;
+        const history = state && state.tx_history ? state.tx_history[txId] : null;
+        const cached = txVotes[txId] ? txVotes[txId][name] : null;
+
+        if (history) {
+          if (history.state === "ABORTED" || history.vote === "VOTE_ABORT") return "VOTE_ABORT";
+          if (history.vote === "VOTE_COMMIT") return "VOTE_COMMIT";
+        }
+        return cached || (history && history.state) || null;
+      }
+
       async function sendPrepare(name, txId, resourceId, quantity, { ignoreDisconnect = false } = {}) {
         const baseUrl = urls[name].replace(/\/+$/, "");
         addTrace("[COORD -> " + name + "] POST /prepare tx=" + txId + " res=" + resourceId + " qty=" + quantity, "info");
+        let httpError = null;
         try {
           const res = await requestJson(baseUrl + "/prepare", {
             method: "POST",
@@ -1301,7 +1309,14 @@
           }, 5000);
           const lvl = res.ok && res.body && res.body.vote === "VOTE_COMMIT" ? "ok" : (res.ok ? "warn" : "err");
           addTrace("[" + name + " -> COORD] HTTP " + res.status + " " + JSON.stringify(res.body), lvl);
-          return res;
+          if (!res.ok) {
+            httpError = new Error(name + " /prepare trả " + formatHttpError(res));
+          } else {
+            if (res.body && res.body.vote) {
+              txVotes[txId] = { ...(txVotes[txId] || {}), [name]: res.body.vote };
+            }
+            return res;
+          }
         } catch (err) {
           if (ignoreDisconnect) {
             addTrace("[" + name + "] Ngắt kết nối đúng kịch bản crash (" + (err.message || "closed") + ")", "warn");
@@ -1313,12 +1328,14 @@
           await sleep(150);
           await pollAll();
         }
+        throw httpError;
       }
 
       async function sendDecisionRpc(name, kind, txId, { ignoreDisconnect = false } = {}) {
         const baseUrl = urls[name].replace(/\/+$/, "");
         const path = kind === "commit" ? "/commit" : "/abort";
         addTrace("[COORD -> " + name + "] POST " + path + " tx=" + txId, "info");
+        let httpError = null;
         try {
           const res = await requestJson(baseUrl + path, {
             method: "POST",
@@ -1326,7 +1343,11 @@
             body: JSON.stringify({ tx_id: txId })
           }, 5000);
           addTrace("[" + name + " -> COORD] HTTP " + res.status + " " + JSON.stringify(res.body), res.ok ? "ok" : "err");
-          return res;
+          if (!res.ok) {
+            httpError = new Error(name + " " + path + " trả " + formatHttpError(res));
+          } else {
+            return res;
+          }
         } catch (err) {
           if (ignoreDisconnect) {
             addTrace("[" + name + "] Ngắt kết nối đúng kịch bản crash (" + (err.message || "closed") + ")", "warn");
@@ -1338,6 +1359,7 @@
           await sleep(220);
           await pollAll();
         }
+        throw httpError;
       }
 
       async function waitForHotelState(predicate, timeoutMs = 6000) {
@@ -1364,7 +1386,7 @@
         {
           id: 1,
           shortTitle: "KB 1 · Happy Path",
-          title: "Kịch bản 1: Happy Path — Ghi tạm (tentative writes) & Prepare / Commit (2PC 40%)",
+          title: "Kịch bản 1: Happy Path — Ghi tạm (tentative writes) & Prepare / Commit",
           reason: "Hai CSDL độc lập (AIRLINE, HOTEL, PID và DB/WAL riêng). Sau /prepare hiện bản ghi nháp 10 → 9 và 5 → 4 nhưng Available chưa giảm; chỉ trừ thật và tăng Applied LSN sau /commit.",
           steps: [
             {
@@ -1458,7 +1480,7 @@
         {
           id: 4,
           shortTitle: "KB 4 · Crash READY",
-          title: "Kịch bản 4: Crash READY — Khôi phục sạch ở trạng thái READY (WAL 30% + Recovery 20%)",
+          title: "Kịch bản 4: Crash READY — Khôi phục sạch ở trạng thái READY",
           reason: "HOTEL sập sau VOTE_COMMIT (AIRLINE vẫn READY). Restart tự dựng lại khóa từ WAL (chặn giao dịch mới khi Mock trả WAITING), sau đó luồng nền Pha 2 tự chốt khi nhận quyết định.",
           steps: [
             {
@@ -1497,7 +1519,11 @@
                   const st = managerData.HOTEL.state;
                   return st && !st.locks.REX_101 && st.resources.REX_101.available === 4;
                 }, 5000);
-                addTrace(done ? "[DEMO] Pha 2 của HOTEL đã tự động commit Tx_401!" : "[DEMO] Chờ Pha 2 quá hạn", done ? "ok" : "warn");
+                if (!done) {
+                  addTrace("[DEMO] Chờ Pha 2 của HOTEL tự commit quá hạn", "err");
+                  throw new Error("Chờ Pha 2 của HOTEL tự commit quá hạn");
+                }
+                addTrace("[DEMO] Pha 2 của HOTEL đã tự động commit Tx_401!", "ok");
               }
             }
           ]
@@ -1544,6 +1570,9 @@
       ];
 
       function renderScenarios() {
+        document.getElementById("btn-scenario-autorun").disabled = scenarioRunning;
+        document.getElementById("btn-reset-cluster").disabled = scenarioRunning;
+
         const tabs = document.getElementById("scenario-tabs");
         tabs.replaceChildren();
         SCENARIOS.forEach((sc) => {
@@ -1551,6 +1580,7 @@
           btn.type = "button";
           btn.disabled = scenarioRunning;
           btn.addEventListener("click", () => {
+            if (scenarioRunning) return;
             activeScenarioId = sc.id;
             renderScenarios();
           });
@@ -1569,22 +1599,28 @@
         const progress = stepStates[scenario.id] || {};
         scenario.steps.forEach((step, idx) => {
           const done = Boolean(progress[idx]);
-          const item = element("div", "step-item" + (done ? " done" : ""));
+          const isActive = Boolean(activeStep && activeStep.scenarioId === scenario.id && activeStep.index === idx);
+          const item = element("div", "step-item" + (done ? " done" : "") + (isActive ? " active" : ""));
           const info = element("div", "step-info");
           info.append(element("strong", "", (done ? "✓ " : "") + step.label), element("span", "", step.hint));
-          const runBtn = element("button", "button small" + (done ? "" : " primary"), done ? "Chạy lại" : "Chạy bước này");
+          const btnLabel = isActive ? "Đang chạy…" : (done ? "Chạy lại" : "Chạy bước này");
+          const runBtn = element("button", "button small" + (done ? "" : " primary"), btnLabel);
           runBtn.type = "button";
           runBtn.disabled = scenarioRunning;
           runBtn.addEventListener("click", async () => {
             if (scenarioRunning) return;
-            runBtn.disabled = true;
-            item.classList.add("active");
+            scenarioRunning = true;
+            activeStep = { scenarioId: scenario.id, index: idx };
+            if (stepStates[scenario.id]) delete stepStates[scenario.id][idx];
+            renderScenarios();
             try {
               await step.run();
               stepStates[scenario.id] = { ...(stepStates[scenario.id] || {}), [idx]: true };
             } catch (err) {
               addTrace("[DEMO] Lỗi ở '" + step.label + "': " + (err && err.message ? err.message : "failed"), "err");
             } finally {
+              scenarioRunning = false;
+              activeStep = null;
               renderScenarios();
             }
           });
@@ -1598,8 +1634,8 @@
         const scenario = SCENARIOS.find((s) => s.id === activeScenarioId) || SCENARIOS[0];
         scenarioRunning = true;
         scenarioAbortRequested = false;
+        activeStep = null;
         stepStates[scenario.id] = {};
-        document.getElementById("btn-scenario-autorun").disabled = true;
         document.getElementById("btn-scenario-stop").disabled = false;
         renderScenarios();
         addTrace("=== Bắt đầu tự chạy: " + scenario.title + " ===", "info");
@@ -1610,11 +1646,14 @@
               break;
             }
             const step = scenario.steps[idx];
+            activeStep = { scenarioId: scenario.id, index: idx };
+            renderScenarios();
             addTrace("[STEP] " + step.label, "info");
             await step.run();
             stepStates[scenario.id] = { ...(stepStates[scenario.id] || {}), [idx]: true };
+            activeStep = null;
             renderScenarios();
-            if (idx < scenario.steps.length - 1) {
+            if (!scenarioAbortRequested && idx < scenario.steps.length - 1) {
               await sleep(1100);
             }
           }
@@ -1626,13 +1665,21 @@
         } finally {
           scenarioRunning = false;
           scenarioAbortRequested = false;
-          document.getElementById("btn-scenario-autorun").disabled = false;
+          activeStep = null;
           document.getElementById("btn-scenario-stop").disabled = true;
           renderScenarios();
         }
       }
 
       managerGrid.addEventListener("click", async (event) => {
+        const dismissBtn = event.target.closest("button[data-dismiss-error]");
+        if (dismissBtn) {
+          const name = dismissBtn.closest(".panel").id.replace("manager-", "");
+          managerData[name].actionError = "";
+          renderManager(name);
+          return;
+        }
+
         const procBtn = event.target.closest("button[data-proc-action]");
         if (procBtn) {
           const name = procBtn.closest(".panel").id.replace("manager-", "");
@@ -1640,8 +1687,10 @@
           procBtn.disabled = true;
           try {
             await workbenchAction("/workbench/process/" + name + "/" + action, action.toUpperCase() + " " + name);
+            managerData[name].actionError = "";
+            renderManager(name);
           } catch (err) {
-            managerData[name].error = "Không " + action + " được " + name + ": " + err.message;
+            managerData[name].actionError = "Không " + action + " được " + name + ": " + (err && err.message ? err.message : "request failed");
             renderManager(name);
           } finally {
             procBtn.disabled = false;
@@ -1674,23 +1723,30 @@
               drop_response: false,
               delay_ms: 0
             });
+            managerData[name].actionError = "";
+            renderManager(name);
             return;
           }
           if (action === "delay") {
-            const value = window.prompt("Nhập delay_ms (phải nhỏ hơn coordinator_timeout 5000ms khi demo):", "1500");
+            const value = window.prompt("Nhập delay_ms (số nguyên từ 0 đến 4999, nhỏ hơn coordinator_timeout 5000ms khi demo):", "1500");
             if (value === null) return;
-            const delay = Number(value);
-            if (!Number.isInteger(delay) || delay < 0) {
-              window.alert("delay_ms phải là số nguyên không âm.");
+            const trimmed = value.trim();
+            const delay = Number(trimmed);
+            if (!trimmed || !Number.isInteger(delay) || delay < 0 || delay >= 5000) {
+              window.alert("delay_ms phải là số nguyên trong khoảng 0–4999ms (nhỏ hơn 5000ms).");
               return;
             }
             await configureManager(name, { delay_ms: delay });
+            managerData[name].actionError = "";
+            renderManager(name);
             return;
           }
           if (!window.confirm("Bật " + action + " trên " + name + "? Cờ one-shot sẽ bắn ở request kế tiếp.")) return;
           await configureManager(name, { [action]: true });
+          managerData[name].actionError = "";
+          renderManager(name);
         } catch (error) {
-          managerData[name].error = "Không cập nhật được chaos config: " + (error && error.message ? error.message : "request failed");
+          managerData[name].actionError = "Không cập nhật được chaos config: " + (error && error.message ? error.message : "request failed");
           renderManager(name);
         }
       });
@@ -1733,7 +1789,24 @@
       });
       document.getElementById("btn-commit-both").addEventListener("click", async () => {
         const v = readManualInputs();
-        await sendMockDecision(v.txId, "GLOBAL_COMMIT").catch(() => {});
+        const airlineVote = getObservedVote("AIRLINE", v.txId);
+        const hotelVote = getObservedVote("HOTEL", v.txId);
+        if (airlineVote !== "VOTE_COMMIT" || hotelVote !== "VOTE_COMMIT") {
+          addTrace(
+            "[2PC GUARD] Từ chối Global Commit " + v.txId +
+            ": AIRLINE=" + (airlineVote || "CHƯA BỎ PHIẾU") +
+            ", HOTEL=" + (hotelVote || "CHƯA BỎ PHIẾU") +
+            ". Cần đủ 2 phiếu VOTE_COMMIT (hãy dùng Global Abort để giữ All-or-Nothing).",
+            "err"
+          );
+          return;
+        }
+        try {
+          await sendMockDecision(v.txId, "GLOBAL_COMMIT");
+        } catch (_) {
+          addTrace("[2PC GUARD] Đã hủy gửi /commit cho " + v.txId + " vì chưa ghi được GLOBAL_COMMIT lên Mock.", "err");
+          return;
+        }
         await sendDecisionRpc("AIRLINE", "commit", v.txId).catch(() => {});
         await sendDecisionRpc("HOTEL", "commit", v.txId).catch(() => {});
       });
@@ -1747,7 +1820,12 @@
       });
       document.getElementById("btn-abort-both").addEventListener("click", async () => {
         const v = readManualInputs();
-        await sendMockDecision(v.txId, "GLOBAL_ABORT").catch(() => {});
+        try {
+          await sendMockDecision(v.txId, "GLOBAL_ABORT");
+        } catch (_) {
+          addTrace("[2PC GUARD] Chưa ghi được GLOBAL_ABORT lên Mock cho " + v.txId + " (đã dừng gửi /abort hàng loạt; có thể bấm Abort từng RM nếu cần).", "err");
+          return;
+        }
         await sendDecisionRpc("AIRLINE", "abort", v.txId).catch(() => {});
         await sendDecisionRpc("HOTEL", "abort", v.txId).catch(() => {});
       });
@@ -1762,9 +1840,13 @@
       });
       document.getElementById("btn-mock-queries").addEventListener("click", async () => {
         const mockBase = urls.MOCK.replace(/\/+$/, "");
-        const res = await requestJson(mockBase + "/mock/queries", {}, 2500).catch(() => null);
-        if (!res || !res.ok) {
-          addTrace("[MOCK] Không đọc được /mock/queries", "err");
+        const res = await requestJson(mockBase + "/mock/queries", {}, 2500).catch((err) => {
+          addTrace("[MOCK] Lỗi kết nối khi đọc /mock/queries: " + (err && err.message ? err.message : "request failed"), "err");
+          return null;
+        });
+        if (!res) return;
+        if (!res.ok) {
+          addTrace("[MOCK] Không đọc được /mock/queries: " + formatHttpError(res), "err");
           return;
         }
         const rows = (res.body.queries || []).slice(-5);
@@ -1800,15 +1882,54 @@
 
       document.getElementById("connection-form").addEventListener("submit", (event) => {
         event.preventDefault();
-        urls.AIRLINE = document.getElementById("airline-url").value.trim();
-        urls.HOTEL = document.getElementById("hotel-url").value.trim();
-        urls.MOCK = document.getElementById("mock-url").value.trim();
-        urls.WORKBENCH = document.getElementById("workbench-url").value.trim();
+        const fields = [
+          { key: "AIRLINE", id: "airline-url", label: "Airline RM URL" },
+          { key: "HOTEL", id: "hotel-url", label: "Hotel RM URL" },
+          { key: "MOCK", id: "mock-url", label: "Mock Coordinator URL" },
+          { key: "WORKBENCH", id: "workbench-url", label: "Workbench URL" }
+        ];
+        const nextUrls = {};
+        for (const field of fields) {
+          const input = document.getElementById(field.id);
+          const raw = input.value.trim();
+          let parsed;
+          try {
+            parsed = new URL(raw);
+          } catch (_) {
+            parsed = null;
+          }
+          if (!raw || !parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+            window.alert(field.label + " phải là URL hợp lệ bắt đầu bằng http:// hoặc https:// (không được để trống).");
+            input.focus();
+            return;
+          }
+          nextUrls[field.key] = raw.replace(/\/+$/, "");
+        }
+
+        const prevWorkbench = urls.WORKBENCH.replace(/\/+$/, "");
+        const workbenchChanged = nextUrls.WORKBENCH !== prevWorkbench;
+        if (workbenchChanged) {
+          hasSavedWorkbench = !(autoDetectedWorkbenchUrl && nextUrls.WORKBENCH === autoDetectedWorkbenchUrl);
+        }
+
+        urls.AIRLINE = nextUrls.AIRLINE;
+        urls.HOTEL = nextUrls.HOTEL;
+        urls.MOCK = nextUrls.MOCK;
+        urls.WORKBENCH = nextUrls.WORKBENCH;
+        fields.forEach((field) => {
+          document.getElementById(field.id).value = urls[field.key];
+        });
+
         try {
-          localStorage.setItem(storageKey, JSON.stringify(urls));
+          const toSave = { AIRLINE: urls.AIRLINE, HOTEL: urls.HOTEL, MOCK: urls.MOCK };
+          if (hasSavedWorkbench) {
+            toSave.WORKBENCH = urls.WORKBENCH;
+          }
+          localStorage.setItem(storageKey, JSON.stringify(toSave));
         } catch (_) {
           // Ignore storage failures.
         }
+        addTrace("[CONFIG] Đã lưu địa chỉ kết nối.", "info");
         pollAll();
       });
 
