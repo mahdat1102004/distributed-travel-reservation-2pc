@@ -6,7 +6,7 @@
 **Textbook / Giáo trình:** Tanenbaum & van Steen, *Distributed Systems: Principles and Paradigms* (2nd ed.), Ch. 1 (Sec. 1.3.2, Fig. 1-9, 1-10), Ch. 8 (Sec. 8.5)
 **Lectures / Bài giảng:** 01 (Concurrency Transparency), 05 (Transactions, Strict 2PL, 2PC, WAL, Recovery), 11
 
-**Student 1** · [Báo cáo, hướng dẫn chạy và đối chiếu Track B](docs/student1_report.md)
+
 
 > Each section is written in English first, followed by Vietnamese (**VI**). Technical identifiers (endpoints, field names, log prefixes) are never translated.
 > Mỗi mục viết tiếng Anh trước, tiếng Việt (**VI**) sau. Tên kỹ thuật (endpoint, tên trường, tiền tố log) giữ nguyên, không dịch.

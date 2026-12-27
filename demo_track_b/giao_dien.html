@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo Track B: đặt vé và phòng bằng 2PC</title>
+<style>
+:root{
+  --bg:#eef1f4;--card:#fff;--line:#cfd6de;--line2:#e4e8ed;--ink:#15191f;--dim:#4d5866;
+  --s1:#0b5cad;--s1b:#e6f0fa;--s2:#1f7a4d;--s2b:#e5f4ec;--s3:#9a4a00;--s3b:#fbeee0;
+  --ok:#12733f;--okb:#e2f4e9;--bad:#b3231b;--badb:#fdeae8;--warn:#8a5a00;--warnb:#fff3d6;
+  --mono:Consolas,"Cascadia Mono",monospace}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+code,.mono{font-family:var(--mono);font-size:.9em}
+h1,h2,h3,p{margin:0}
+header{background:#14253b;color:#fff;display:flex;align-items:center;gap:22px;padding:0 18px;flex:none;height:54px}
+header h1{font-size:18px;font-weight:650;white-space:nowrap}
+nav{display:flex;height:100%;flex:1;min-width:0}
+nav button{background:none;border:0;color:#c9d6e6;padding:0 15px;height:100%;border-bottom:4px solid transparent;font-weight:600;white-space:nowrap}
+nav button:hover{color:#fff}
+nav button[aria-selected=true]{color:#fff;border-color:#f2a900;background:#1f3654}
+header .r{display:flex;gap:8px;align-items:center;white-space:nowrap}
+header .r button{background:#2a4467;border:1px solid #47648b;color:#fff;border-radius:6px;padding:4px 11px;font-size:14px}
+header .r button[aria-pressed=true]{background:#f2a900;color:#14253b;border-color:#f2a900}
+main{flex:1;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr) 404px}
+main.one{grid-template-columns:minmax(0,1fr) 404px}
+main.wide{grid-template-columns:minmax(0,1fr)}
+main>*{min-height:0;overflow:auto}
+#list{background:#fff;border-right:1px solid var(--line);padding:10px 0 30px}
+#live{border-left:1px solid var(--line);background:#fff;padding:10px 12px 20px}
+#mid{padding:16px 20px 0;scroll-behavior:smooth}
+@media(min-width:1700px){body{font-size:18px}main{grid-template-columns:330px minmax(0,1fr) 540px}main.one{grid-template-columns:minmax(0,1fr) 540px}header h1{font-size:20px}}
+
+/* danh sách tình huống */
+.opt{display:flex;gap:8px;align-items:center;padding:4px 14px 10px;font-size:14px;color:var(--dim)}
+.opt input{width:17px;height:17px}
+.g{padding:10px 14px 4px;font-size:13px;font-weight:700;color:var(--dim);display:flex;gap:7px;align-items:baseline}
+.g b{color:var(--ink);font-size:16px}
+.it{display:grid;grid-template-columns:22px 1fr;gap:6px;width:100%;text-align:left;background:none;border:0;border-left:4px solid transparent;padding:6px 10px 6px 10px;font-size:15px;line-height:1.35}
+.it:hover{background:#f3f6f9}
+.it[aria-current=true]{background:var(--s1b);border-color:var(--s1);font-weight:650}
+.it i{font-style:normal;color:var(--warn)}
+.dot{width:19px;height:19px;border-radius:50%;border:2px solid #aeb8c4;display:inline-grid;place-items:center;font-size:12px;font-weight:800;line-height:1;flex:none;margin-top:1px;background:#fff}
+.dot.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.dot.fail{background:var(--bad);border-color:var(--bad);color:#fff}
+.dot.run,.dot.part{border-color:var(--s1);background:linear-gradient(90deg,var(--s1) 50%,#fff 50%)}
+.dot.run{animation:quay 1s linear infinite}
+@keyframes quay{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.dot.run{animation:none}#mid{scroll-behavior:auto}}
+
+/* tình huống */
+.head h2{font-size:25px;line-height:1.25;font-weight:680;text-wrap:balance}
+.head p{margin-top:5px;max-width:70ch}
+.head blockquote{margin:8px 0 0;font-style:italic;color:var(--dim);font-size:15px}
+.ai{display:inline-block;border-radius:5px;padding:1px 8px;font-size:13px;font-weight:700;margin-right:5px;vertical-align:3px}
+.S1{background:var(--s1b);color:var(--s1)}.S2{background:var(--s2b);color:var(--s2)}.S3{background:var(--s3b);color:var(--s3)}
+.bar{position:sticky;top:-16px;z-index:5;background:var(--bg);display:flex;gap:9px;align-items:center;padding:12px 0;margin-top:4px;flex-wrap:wrap}
+.btn{background:#fff;border:1px solid #9aa6b4;border-radius:7px;padding:7px 14px;font-weight:600}
+.btn:hover:not(:disabled){background:#f3f6f9;border-color:#5d6b7c}
+.btn.main{background:var(--s1);border-color:var(--s1);color:#fff;padding:9px 18px}
+.btn.main:hover:not(:disabled){background:#084a8c}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.sm{padding:4px 10px;font-size:14px}
+.btn.red{color:var(--bad);border-color:#dba5a1}
+.step{background:var(--card);border:1px solid var(--line);border-radius:9px;margin-bottom:12px;scroll-margin-top:66px}
+.step>h3{display:flex;gap:11px;align-items:center;font-size:18px;padding:10px 15px;font-weight:650}
+.step>h3 small{margin-left:auto;font-weight:400;color:var(--dim);font-size:14px}
+.step.off{background:transparent;border-style:dashed}
+.step.off>h3{color:var(--dim);font-weight:600}
+.step.run{border-color:var(--s1);box-shadow:0 0 0 2px var(--s1b)}
+.step.fail{border-color:var(--bad)}
+.no{width:27px;height:27px;border-radius:50%;background:#dfe5ec;color:#2b3745;display:grid;place-items:center;font-size:15px;font-weight:700;flex:none}
+.ok>h3 .no{background:var(--ok);color:#fff}.fail>h3 .no{background:var(--bad);color:#fff}.run>h3 .no{background:var(--s1);color:#fff}
+.noi{border-left:4px solid #f2a900;background:#fff8e5;padding:8px 13px;margin:0 15px 11px;border-radius:0 6px 6px 0}
+.noi p+p{margin-top:5px}
+.out{padding:0 15px 13px;display:grid;gap:9px}
+.out>*{min-width:0}
+.e{border:1px solid var(--line2);border-radius:7px;overflow:hidden}
+.e>.t{padding:6px 11px;font-weight:600;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.e>.t small{margin-left:auto;color:var(--dim);font-weight:400}
+.cmd{background:#1b2430;color:#e8eef5;font-family:var(--mono);font-size:14px;padding:7px 11px;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.45}
+.cmd .in{color:#9fc6f2}.cmd .g1{color:#8fe0b0}.cmd .g2{color:#ffc66b}.cmd .g3{color:#ff9f97}.cmd .d{color:#9aa8b8}
+.tag{border-radius:5px;padding:1px 9px;font-size:14px;font-weight:700}
+.tag.good{background:var(--okb);color:var(--ok)}.tag.mid{background:var(--warnb);color:var(--warn)}.tag.no2{background:#eceff3;color:#37424f}.tag.wait{background:var(--s1b);color:var(--s1)}
+.act{display:flex;gap:10px;padding:7px 11px;border-radius:7px;background:#f3f5f8;border:1px solid var(--line2)}
+.act.kill{background:var(--badb);border-color:#f2c9c5}.act.fault{background:var(--warnb);border-color:#efdca8}.act.start{background:var(--okb);border-color:#bfe3cd}.act.edit{background:#f0ebfa;border-color:#d8ccf0}
+.act b{display:block;font-weight:650}.act code{color:var(--dim);overflow-wrap:anywhere;font-size:13px}
+.act .ic{font-size:13px;font-weight:800;width:66px;flex:none;padding-top:3px}
+.ln{padding-left:11px;border-left:4px solid var(--line)}
+.ln.COORD{border-color:var(--s1)}.ln.AIRLINE{border-color:var(--s2)}.ln.HOTEL{border-color:var(--s3)}
+.ln code{display:block;overflow-wrap:anywhere;font-size:14.5px}
+.ck{display:grid;grid-template-columns:24px 1fr;gap:8px;padding:6px 11px;border-radius:7px;background:var(--okb);font-weight:600}
+.ck small{display:block;font-weight:400;color:#33503f;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.ck.x{background:var(--badb)}.ck.x small{color:#6d2a25}
+.ck>span{font-weight:800;color:var(--ok);font-size:18px;line-height:1.3}.ck.x>span{color:var(--bad)}
+table{border-collapse:collapse;width:100%}
+.wal td,.wal th{padding:4px 10px;text-align:left;border-top:1px solid var(--line2);font-size:14.5px;vertical-align:top}
+.wal th{font-size:13px;color:var(--dim);font-weight:600;background:#f7f9fb}
+.wal td:first-child{color:var(--dim);width:34px}
+.wal .ty{font-family:var(--mono);font-weight:700;white-space:nowrap}
+.START_2PC{color:#37424f}.WAIT{color:var(--warn)}.VOTE_COMMIT{color:var(--s1)}.GLOBAL_COMMIT,.TX_COMPLETE{color:var(--ok)}.VOTE_ABORT,.GLOBAL_ABORT,.bad{color:var(--bad)}
+.who{font-weight:700;white-space:nowrap}.who.COORD{color:var(--s1)}.who.AIRLINE{color:var(--s2)}.who.HOTEL{color:var(--s3)}
+.snap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line2)}
+.snap>div{background:#fff;padding:7px 11px;font-size:14.5px}
+.snap .st{font-size:14px;gap:5px}.snap .st b{font-size:17px;min-width:20px}.snap .ch span{padding:0 6px;font-size:12px}
+.res{background:#fff;border:2px solid var(--ok);border-radius:9px;padding:11px 16px;font-size:17px}
+.res b{color:var(--ok)}
+.res.x{border-color:var(--bad)}.res.x b{color:var(--bad)}
+a{color:var(--s1)}
+details>summary{cursor:pointer;color:var(--s1);font-weight:600;font-size:15px;padding:3px 0}
+.src{font-family:var(--mono);font-size:13.5px;line-height:1.45;background:#1b2430;color:#e8eef5;border-radius:7px;padding:9px 0;overflow:auto;max-height:420px;margin:4px 0 10px}
+.src div{white-space:pre;padding-right:12px}.src i{display:inline-block;width:52px;text-align:right;padding-right:12px;color:#7e8da0;font-style:normal;user-select:none}
+
+/* ba server */
+.sv{border:1px solid var(--line);border-top:5px solid var(--c);border-radius:8px;margin-bottom:10px;padding:7px 11px 9px}
+.sv.COORD{--c:var(--s1)}.sv.AIRLINE{--c:var(--s2)}.sv.HOTEL{--c:var(--s3)}
+.sv.dead{background:repeating-linear-gradient(135deg,#f6f6f7 0 9px,#ededef 9px 18px)}
+.sv h4{margin:0;font-size:16.5px;display:flex;align-items:baseline;gap:8px;color:var(--c)}
+.sv h4 small{font-weight:400;font-size:13px;color:var(--dim)}
+.sv h4 em{margin-left:auto;font-style:normal;font-size:13.5px;font-weight:700}
+.on{color:var(--ok)}.offx{color:var(--bad)}.wt{color:var(--warn)}
+.ch{display:flex;align-items:center;gap:4px;margin:6px 0 2px;flex-wrap:wrap}
+.ch span{border:1.5px solid #c3ccd6;color:#66717f;border-radius:14px;padding:0 8px;font-size:12.5px;white-space:nowrap;font-weight:700;background:#fff}
+.ch span.on1{background:var(--c,#444);border-color:var(--c,#444);color:#fff}
+.ch span.was{border-color:var(--c,#444);color:var(--c,#444)}
+.ch span.ab{background:var(--bad);border-color:var(--bad);color:#fff}
+.ch i{font-style:normal;color:#98a3b0;font-size:12px}
+.st{display:flex;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap}
+.st b{font-size:19px;min-width:26px;text-align:right}
+.lk{background:var(--warnb);color:var(--warn);border-radius:5px;padding:0 7px;font-size:13px;font-weight:700}
+.fl{background:var(--badb);color:var(--bad);border-radius:5px;padding:0 7px;font-size:13px;font-weight:700;display:inline-block;margin-top:3px}
+.mw{margin-top:5px;font-family:var(--mono);font-size:12.5px;line-height:1.5;border-top:1px solid var(--line2);padding-top:3px;overflow:hidden}
+.mw div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.con{background:#1b2430;color:#dfe7f0;border-radius:8px;font-family:var(--mono);font-size:12.5px;line-height:1.5;padding:8px 10px;height:180px;overflow:auto;overflow-wrap:anywhere}
+.con .COORD{color:#9fc6f2}.con .AIRLINE{color:#8fe0b0}.con .HOTEL{color:#ffc68a}.con .SYSTEM{color:#fff;font-weight:700}.con .err{color:#ff9f97}
+.cap{font-weight:700;font-size:14px;margin:4px 0 5px;color:var(--dim)}
+
+/* tổng quan */
+.pg{max-width:1180px;margin:0 auto;padding:22px 24px 70px;width:100%}
+.pg h2{font-size:26px;font-weight:680}
+.pg h2.n{margin-top:30px;font-size:21px}
+.pg>p{max-width:76ch;margin-top:6px}
+.tb{background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-top:12px}
+.tb td,.tb th{padding:10px 14px;text-align:left;vertical-align:top;border-top:1px solid var(--line2)}
+.tb tr:first-child th{border-top:0;background:#f7f9fb;color:var(--dim);font-size:14px;font-weight:650}
+.tb .pc{font-size:27px;font-weight:750;white-space:nowrap;line-height:1.2}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:15px;padding:2px 11px 2px 5px;margin:2px 5px 2px 0;font-size:14.5px;text-align:left}
+.chip:hover{border-color:var(--s1);background:var(--s1b)}
+.chip .dot{width:16px;height:16px;font-size:10px;margin:0}
+.dim{color:var(--dim)}.sml{font-size:14.5px}
+.flow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.flow>div{background:#fff;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:7px 14px}
+.flow b{display:block}
+
+/* tự thao tác, kiểm thử, báo cáo */
+.box{background:#fff;border:1px solid var(--line);border-radius:9px;padding:12px 15px;margin-bottom:12px}
+.box h3{font-size:17px;margin-bottom:8px}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:end}
+.row+.row{margin-top:10px}
+label.f{font-size:14px;color:var(--dim);display:grid;gap:2px}
+select,input[type=number]{font:inherit;padding:5px 8px;border:1px solid #9aa6b4;border-radius:6px;background:#fff}
+input[type=number]{width:70px}
+.cases{columns:2;column-gap:26px;margin-top:8px;font-size:14.5px}
+.cases div{break-inside:avoid;display:flex;gap:7px;padding:2px 0;overflow-wrap:anywhere}
+.tcon{background:#1b2430;color:#dfe7f0;border-radius:8px;font-family:var(--mono);font-size:13px;padding:9px 12px;height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.big{font-size:21px;font-weight:700}
+.doc{height:calc(100vh - 190px);width:100%;border:1px solid var(--line);border-radius:9px;background:#fff;margin-top:12px}
+pre.doc{overflow:auto;padding:14px 18px;font:14px/1.5 var(--mono);white-space:pre-wrap;margin-bottom:0}
+.sub{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.sub .btn[aria-pressed=true]{background:var(--s1);color:#fff;border-color:var(--s1)}
+#note{background:var(--badb);color:#6d1711;border-bottom:1px solid #efbdb8;padding:8px 18px;font-weight:600;display:none;flex:none;gap:14px;align-items:center}
+#note.show{display:flex}
+#lost{position:fixed;inset:0;background:#14253bee;color:#fff;display:none;place-items:center;text-align:center;z-index:50;font-size:20px;padding:30px}
+#lost.show{display:grid}
+</style>
+</head>
+<body>
+<header>
+  <h1>Demo Track B</h1>
+  <nav role="tablist" id="nav"></nav>
+  <div class="r">
+    <button id="bNoi" aria-pressed="false" title="Phím N. Chỉ bật khi luyện tập, đừng bật lúc chiếu.">Lời nói gợi ý</button>
+    <button id="bTat" title="Tắt demo và cả ba server">Tắt demo</button>
+  </div>
+</header>
+<div id="note"></div>
+<main id="main"><div id="list"></div><div id="mid"></div><aside id="live"></aside></main>
+<div id="lost"><div><b>Demo đã tắt.</b><br>Mở lại bằng file MO_DEMO.bat</div></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), H=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TX=s=>H(s).replace(/Tx_([0-9a-f]{6})[0-9a-f]{26}/g,(m,a)=>`<span title="${m}">Tx_${a}…</span>`);
+/* JSON một dòng, có khoảng trắng cho dễ đọc */
+const J=o=>TX(JSON.stringify(o,null,1).replace(/\n\s*/g," "));
+const VN={COORD:"Coordinator",AIRLINE:"Airline",HOTEL:"Hotel",SYSTEM:"Hệ thống"};
+const TABS=[["tq","Thang điểm"],["s1","Student 1"],["all","Cả Track B"],["tay","Tự thao tác"],["test","Kiểm thử tự động"],["bc","Báo cáo"]];
+const NGHIA={START_2PC:"Mở giao dịch",WAIT:"Đang hỏi phiếu, chưa có quyết định",VOTE_COMMIT:"Đồng ý, đã giữ chỗ",VOTE_ABORT:"Từ chối",GLOBAL_COMMIT:"Quyết định: đặt cả hai",GLOBAL_ABORT:"Quyết định: hủy cả hai",TX_COMPLETE:"Hai bên đã xác nhận xong"};
+let META,S=null,tag="",tab="tq",sid={s1:"b1",all:"a1"},noi=false,ngan=false,openDet={},codeCache={},docSel="report",lastStep=null,xemCu="",fails=0;
+try{const h=JSON.parse(sessionStorage.demo||"{}");tab=h.tab||tab;sid=h.sid||sid;ngan=!!h.ngan}catch{}
+const save=()=>{try{sessionStorage.demo=JSON.stringify({tab,sid,ngan})}catch{}};
+const scen=id=>META.scen.find(s=>s.id===id);
+const cur=()=>tab==="s1"||tab==="all"?sid[tab]:tab==="tay"?"*manual":tab==="test"?"*test":"";
+
+async function post(p,b={}){
+  try{const r=await fetch(p,{method:"POST",headers:{"X-Demo":"1"},body:JSON.stringify(b)});const j=await r.json();tick(true);return j.ok}catch{return false}
+}
+/* chỉ vẽ lại phần thật sự thay đổi, giữ nguyên chỗ đang mở và chỗ đang cuộn */
+function put(el,html){if(el._h===html)return false;el._h=html;el.innerHTML=html;return true}
+
+/* ------------------------------------------------ vẽ từng mẩu bằng chứng */
+function badge(e){
+  if(e.wait)return '<span class="tag wait">đang chờ trả lời…</span>';
+  if(e.err)return `<span class="tag mid">${e.err==="timeout"?"hết giờ chờ, không có trả lời":"mất kết nối, không có trả lời"}</span>`;
+  const s=e.resp&&(e.resp.status||e.resp.vote||e.resp.decision);
+  if(e.code>=400)return `<span class="tag mid">HTTP ${e.code}, bị từ chối</span>`;
+  if(s==="COMMITTED"||s==="VOTE_COMMIT"||s==="GLOBAL_COMMIT")return `<span class="tag good">${s}</span>`;
+  if(s==="ABORTED"||s==="VOTE_ABORT"||s==="GLOBAL_ABORT")return `<span class="tag mid">${s}</span>`;
+  return `<span class="tag no2">${H(s||"HTTP "+e.code)}</span>`;
+}
+const fileLink=e=>`<small><a href="/file/${e.name}" target="_blank" title="Mở nguyên văn file này: ${H(e.path)}">${H(e.path.split(/[\\/]/).slice(-3).join("\\"))} ↗</a></small>`;
+function walRows(rows,name){
+  const rm=name!=="COORD";
+  return `<table class="wal"><tr><th>#</th><th>Dòng sổ</th><th>${rm?"Chỗ":"Ý nghĩa"}</th><th>Giờ ghi</th></tr>`+rows.map(r=>r.bad?`<tr><td></td><td colspan=3 class="bad mono">${H(r.raw)}</td></tr>`:
+   `<tr><td>${r.lsn}</td><td class="ty ${r.type}">${r.type}${r.presumed?" (presumed)":""}</td><td>${rm&&r.resource_id?`${H(r.resource_id)} ${r.before!=null?r.before+" → "+r.after:""} <span class="dim sml">${H(r.reason)}</span>`:H(NGHIA[r.type])}</td><td class="mono">${H(r.clock)}</td></tr>`).join("")+"</table>";
+}
+function chain(name,types){
+  const t=types||[],has=x=>t.includes(x),commit=has("GLOBAL_COMMIT"),abort=has("GLOBAL_ABORT")||(name!=="COORD"&&has("VOTE_ABORT"));
+  const seq=name==="COORD"?[["INIT",has("START_2PC")||has("GLOBAL_ABORT")],["WAIT",has("WAIT")],[abort?"ABORT":commit?"COMMIT":"COMMIT/ABORT",commit||abort],["COMPLETE",has("TX_COMPLETE")]]
+    :[["INIT",true],["READY",has("VOTE_COMMIT")],[abort?"ABORT":commit?"COMMIT":"COMMIT/ABORT",commit||abort]];
+  let last=-1;seq.forEach((s,i)=>{if(s[1])last=i});
+  return '<div class="ch">'+seq.map((s,i)=>`<span class="${i===last?(s[0]==="ABORT"?"ab":"on1"):s[1]?"was":""}">${s[0]}</span>`).join("<i>→</i>")+"</div>";
+}
+function stock(rm){
+  if(!rm)return '<div class="dim sml">Chưa đọc được kho</div>';
+  return Object.entries(rm.items).map(([k,v])=>`<div class="st"><b>${v.n}</b><span>${k.startsWith("V")?"ghế":"phòng"} ${H(k)}</span>${v.lock?`<span class="lk">khóa bởi ${TX(v.lock)}</span>`:""}${v.temp?`<span class="lk">ghi tạm ${v.temp[0]} → ${v.temp[1]}</span>`:""}</div>`).join("")+(rm.src==="disk"?'<div class="dim sml">Server đã tắt. Đây là số trong file kho trên đĩa.</div>':"");
+}
+function item(e){
+  switch(e.k){
+  case"text":return `<p>${H(e.text)}</p>`;
+  case"call":{
+    if(e.again)return `<div class="e"><div class="t">${H(e.title)} ${badge(e)}<small>${e.ms!=null?(e.ms/1000).toFixed(1).replace(".",",")+" giây":""}</small></div><div class="cmd">${J(e.resp)}</div></div>`;
+    const c=e.wait?"d":e.err||e.code>=400||/ABORT/.test(JSON.stringify(e.resp))?"g2":"g1";
+    return `<div class="e"><div class="t">${H(e.title)} ${badge(e)}<small>${e.ms!=null?e.ms+" ms":""}</small></div><div class="cmd"><span class="in">${e.method} ${H(e.url)}</span>${e.body?"\n"+J(e.body):""}\n<span class="${c}">${e.wait?"đang chờ…":e.err?"(không có trả lời)":"→ HTTP "+e.code+"  "+J(e.resp)}</span></div></div>`}
+  case"cmd":return `<div class="e"><div class="t">${H(e.title)} ${e.wait?'<span class="tag wait">đang chạy…</span>':""}</div><div class="cmd"><span class="in">&gt; ${H(e.cmd)}</span>${e.out.length?"\n"+e.out.map(x=>x.includes("COMMITTED")?`<span class="g1">${TX(x)}</span>`:TX(x)).join("\n"):""}</div></div>`;
+  case"act":{const ic={kill:"TẮT",start:"BẬT",fault:"GÀI LỖI",edit:"SỬA FILE"}[e.icon]||"";return `<div class="act ${e.icon}"><span class="ic">${ic}</span><div><b>${H(e.title)}</b><code>${H(e.detail)}</code></div></div>`}
+  case"line":return `<div class="ln ${e.src}"><code>${TX(e.line)}</code><span class="dim">${H(e.cap)}</span></div>`;
+  case"check":return `<div class="ck ${e.ok?"":"x"}"><span>${e.ok?"✓":"✗"}</span><div>${H(e.text)}${e.got!==""?`<small>Thực tế: ${TX(e.got)}</small>`:""}</div></div>`;
+  case"log":return `<div class="e"><div class="t"><span>${H(e.title)}</span>${fileLink(e)}</div>${walRows(e.rows,e.name)}</div>`;
+  case"raw":return `<div class="e"><div class="t"><span class="who ${e.name}">${VN[e.name]}</span><span>${H(e.title)}</span>${fileLink(e)}</div><div class="cmd">${e.rows.map((x,i)=>e.cut&&i===e.rows.length-1?`<span class="g3">${H(x)}</span>  <span class="g2">◄ cụt ở đây</span>`:H(x)).join("\n")||"(trống)"}</div></div>`;
+  case"snap":{const v=e.view;return `<div class="e"><div class="t">${H(e.title)}</div><div class="snap">${["AIRLINE","COORD","HOTEL"].map(n=>`<div style="--c:var(--${n==="COORD"?"s1":n==="AIRLINE"?"s2":"s3"})"><span class="who ${n}">${VN[n]}</span> ${v.srv[n].alive?"":'<span class="offx">đã tắt</span>'}${chain(n,v.chain[n])}${n==="COORD"?"":stock(v.rm[n])}</div>`).join("")}</div></div>`}
+  case"time":return `<div class="e"><div class="t">${H(e.title)}</div><table class="wal"><tr><th>Sau</th><th>Giờ ghi thật</th><th>Sổ của</th><th>Dòng sổ</th><th>Ý nghĩa</th></tr>${e.rows.map(r=>`<tr><td class="mono" style="width:auto;white-space:nowrap">${r.ms.toFixed(1).replace(".",",")} ms</td><td class="mono">${r.clock}</td><td class="who ${r.who}">${VN[r.who]}</td><td class="ty ${r.type}">${r.type}</td><td>${H(NGHIA[r.type])}</td></tr>`).join("")}</table></div>`;
+  case"cmp":return `<div class="e"><table class="wal"><tr><th>Mẫu trong bài giảng (Lecture 05, slide 54)</th><th>Dòng server vừa in ra thật</th></tr>${e.rows.map(r=>`<tr><td class="mono" style="color:var(--ink);width:44%">${H(r.slide)}</td><td class="mono" style="color:${r.real?"var(--ok)":"var(--bad)"}">${r.real?TX(r.real):"không thấy"}</td></tr>`).join("")}</table></div>`;
+  }
+  return "";
+}
+
+/* ------------------------------------------------ các tab */
+const dot=st=>`<span class="dot ${st||""}">${st==="ok"?"✓":st==="fail"?"!":""}</span>`;
+function drawNav(){put($("#nav"),TABS.map(([k,t])=>`<button role="tab" aria-selected="${k===tab}" data-tab="${k}">${t}</button>`).join(""))}
+function drawList(){
+  const on=tab==="s1"||tab==="all";$("#list").style.display=on?"":"none";if(!on)return;
+  const all=META.scen.filter(s=>s.tab===tab&&(!ngan||s.sao||s.id===sid[tab]));
+  put($("#list"),`<label class="opt"><input type="checkbox" id="ngan" ${ngan?"checked":""}>Chỉ hiện phần chính ★</label>`+META.nhom.map(g=>{
+    const it=all.filter(s=>s.nhom===g.id);
+    if(g.id==="10")return `<div class="g"><b>${g.diem}</b>${g.ten}</div><button class="it" data-tab="bc"><span></span><span>Mở báo cáo và tài liệu</span></button>`;
+    return it.length?`<div class="g"><b>${g.diem}</b>${g.ten}</div>`+it.map(s=>`<button class="it" data-sid="${s.id}" aria-current="${s.id===sid[tab]}">${dot(S.sum[s.id])}<span>${H(s.ten)}${s.sao?"\u00a0<i>★</i>":""}</span></button>`).join(""):"";
+  }).join("")+`<div class="opt" style="padding-top:16px"><button class="btn sm" data-act="suite" ${S.busy?"disabled":""}>Chạy thử tất cả</button></div>`);
+}
+function drawScen(){
+  const s=scen(sid[tab]),b=S.busy,mine=S.current===s.id,old=!mine&&S.res&&!b,res=mine||xemCu===s.id?S.res:null;
+  const steps=s.buoc.map((x,i)=>({...x,...(res?res.steps[i]:{st:"",out:[],lines:[]}),i}));
+  let next=steps.findIndex(x=>x.st!=="ok");const over=!!res&&next<0,failed=steps.some(x=>x.st==="fail");
+  const n=over||failed?0:next,label=b?(b.kind==="prep"?"Đang bật 3 server với kho mới…":b.redo?"Máy bị đứng, đang tự chạy lại…":b.kind==="suite"?`Đang chạy thử ${b.n}/${b.total} tình huống…`:"Đang chạy…"):over||failed?"Làm lại từ đầu":`Bước ${n+1}: ${s.buoc[n].ten}`;
+  let h=`<div class="head"><div>${s.ai.map(a=>`<span class="ai S${a.slice(-1)}">${a}</span>`).join("")}</div><h2>${H(s.ten)}</h2><p>${H(s.y)}</p>${s.trich?`<blockquote>“${H(s.trich.replace(/ \((slide \d+)\)$/,""))}”${/\(slide \d+\)$/.test(s.trich)?" "+H(s.trich.match(/\(slide \d+\)$/)[0]):""}</blockquote>`:""}</div>
+  <div class="bar"><button class="btn main" data-step="${n}" ${b?"disabled":""}>${b?"":over||failed?"↺ ":"▶ "}${H(label)}</button>
+  ${over||failed?"":`<button class="btn" data-act="play" ${b?"disabled":""}>Chạy hết</button>`}
+  ${b&&(b.kind==="suite"||b.kind==="play")?'<button class="btn red" data-act="stop">Dừng</button>':""}
+  ${over&&!b?`<button class="btn" data-act="nexts">Tình huống sau →</button>`:""}${old&&!res?`<button class="btn" data-act="cu">Xem kết quả lần chạy trước ${dot(S.res.st)}</button>`:""}</div>`;
+  if(res&&res.redo)h+=`<div class="act fault" style="margin-bottom:12px"><span class="ic">GHI CHÚ</span><div>Lần chạy trước bị ngắt vì ${H(res.redo)}, không phải do đồ án. Trang demo đã tự chạy lại với kho mới. Kết quả dưới đây là của lần chạy lại.</div></div>`;
+  h+=steps.map((x,i)=>{
+    const st=x.st||"off",det=`l-${s.id}-${i}`;
+    return `<section class="step ${st}" id="b${i}"><h3><span class="no">${st==="ok"?"✓":st==="fail"?"!":i+1}</span>${H(x.ten)}<small>${x.secs!=null?String(x.secs).replace(".",",")+" giây":st==="run"?"đang chạy…":""}</small></h3>
+    ${noi?`<div class="noi">${x.noi.map(([a,t])=>`<p>${s.ai.length>1||tab==="all"?`<span class="ai S${a.slice(-1)}">${a}</span>`:""}${H(t)}</p>`).join("")}</div>`:""}
+    ${x.out.length?`<div class="out">${x.out.map(item).join("")}${x.lines.length?`<details data-det="${det}" ${openDet[det]?"open":""}><summary>Mọi dòng server in ra trong bước này (${x.lines.length})</summary><div class="con" style="height:auto;max-height:340px">${x.lines.map(conLine).join("")}</div></details>`:""}</div>`:""}</section>`}).join("");
+  if(over)h+=`<div class="res"><b>Kết luận:</b> ${H(s.ket)}</div>`;
+  else if(failed&&!b)h+=`<div class="res x"><b>Chưa đạt.</b> Bấm “Làm lại từ đầu” để chạy lại với kho mới.</div>`;
+  h+=`<div style="margin-top:16px"><details data-det="c-${s.id}" ${openDet["c-"+s.id]?"open":""}><summary>Xem đoạn code thật của phần này</summary><div class="code" data-refs="${H(s.code.join("|"))}">${s.code.map(c=>codeHtml(c)).join("")}</div></details></div><div style="height:${mine&&res?"62vh":"60px"}"></div>`;
+  put($("#mid"),h);
+  /* đưa bước đang chạy lên đầu màn hình: lúc bắt đầu và một lần nữa khi chạy xong */
+  const doing=mine&&res?steps.filter(x=>x.st&&x.st!=="off").pop():null,key=doing?doing.i+":"+doing.st:"";
+  if(key&&key!==lastStep&&lastStep!==null){const el=$("#b"+doing.i);if(el)el.scrollIntoView({block:"start"})}
+  lastStep=key;
+}
+const conLine=c=>`<div class="${c.lv==="err"?"err":c.src}"><span style="opacity:.6">${c.t.slice(0,12)}</span> ${TX(c.line)}</div>`;
+function codeHtml(ref){
+  const c=codeCache[ref];
+  if(!c){if(c!==null){codeCache[ref]=null;fetch("/api/code?ref="+encodeURIComponent(ref)).then(r=>r.json()).then(j=>{codeCache[ref]=j;draw()})}return ""}
+  return `<div class="cap" style="margin-top:8px">${H(c.file)}, dòng ${c.first} đến ${c.first+c.lines.length-1}</div><div class="src">${c.lines.map((l,i)=>`<div><i>${c.first+i}</i>${H(l)}</div>`).join("")}</div>`;
+}
+function drawLive(){
+  const on=tab==="s1"||tab==="all"||tab==="tay";$("#live").style.display=on?"":"none";if(!on)return;
+  if(!$("#sv"))$("#live").innerHTML='<div class="cap">Ba server đang chạy thật</div><div id="sv"></div><div class="cap">Màn hình của cả ba server</div><div class="con" id="con"></div>';
+  const v=S.live;
+  put($("#sv"),["COORD","AIRLINE","HOTEL"].map(n=>{const s=v.srv[n],rows=v.logs[n].slice(n==="COORD"?-5:-3);
+    return `<div class="sv ${n} ${s.alive?"":"dead"}"><h4>${VN[n]}<small>cổng ${s.port}${s.pid?", PID "+s.pid:""}</small><em class="${s.ready?"on":s.alive?"wt":"offx"}">${s.ready?"● đang chạy":s.alive?"◌ đang khởi động":"✕ "+H(s.why)}</em></h4>
+    ${chain(n,v.chain[n])}${n==="COORD"?"":stock(v.rm[n])}${s.flags.length?`<div class="fl">Đã gài: ${s.flags.map(H).join(", ")}</div>`:""}
+    <div class="mw">${rows.length?rows.map(r=>r.bad?`<div class="bad">${H(r.raw)}</div>`:`<div><span class="dim">${r.lsn}</span> <b class="${r.type}">${r.type}</b> ${TX(r.tx_id)}${r.before!=null?` ${r.before}→${r.after}`:""}</div>`).join(""):'<div class="dim">Sổ đang trống</div>'}</div></div>`}).join(""));
+  const c=$("#con"),end=c.scrollHeight-c.scrollTop-c.clientHeight<30;
+  if(put(c,S.con.map(conLine).join("")||'<span style="opacity:.6">Chưa có dòng nào</span>')&&end)c.scrollTop=c.scrollHeight;
+}
+const chips=ids=>ids.map(i=>`<button class="chip" data-go="${i}">${dot(S.sum[i])}${H(scen(i).ten)}</button>`).join("");
+function drawTq(){
+  const by=(t,g)=>META.scen.filter(s=>s.tab===t&&s.nhom===g).map(s=>s.id),done=Object.values(S.sum).filter(x=>x==="ok").length,b=S.busy;
+  put($("#mid"),`<div class="pg" style="padding-top:4px"><h2>Đặt vé máy bay và phòng khách sạn: được cả hai, hoặc không bên nào</h2>
+  <p>Mọi kết quả ở đây đều do ba server thật của đồ án trả về. Trang này chỉ gửi yêu cầu, tắt bật server và đọc lại file sổ trên đĩa.</p>
+  <div class="flow"><div style="--c:var(--s3)"><b>Khách hàng</b><span class="sml dim">Student 3: gửi yêu cầu, gây lỗi</span></div>→<div style="--c:var(--s1)"><b>Coordinator :8000</b><span class="sml dim">Student 1: hỏi phiếu, quyết định, ghi sổ</span></div>→<div style="--c:var(--s2)"><b>Airline :8001 và Hotel :8002</b><span class="sml dim">Student 2: hai kho độc lập</span></div></div>
+  <h2 class="n">Thang điểm và phần chứng minh</h2><p class="dim sml">Nguồn: Lecture 05, slide 54. Bấm vào một tình huống để mở. Dấu ✓ nghĩa là đã chạy đạt trong lần mở demo này (${done}/${META.scen.length}).</p>
+  <div class="bar" style="position:static;padding-bottom:0"><button class="btn main" data-act="suiteall" ${b?"disabled":""}>${b&&b.kind==="suite"?`Đang chạy thử ${b.n}/${b.total}…`:"Chạy thử toàn bộ "+META.scen.length+" tình huống"}</button>${b&&b.kind==="suite"?'<button class="btn red" data-act="stop">Dừng</button>':""}</div>
+  <table class="tb"><tr><th>Điểm</th><th style="width:23%">Tiêu chí</th><th>Riêng Student 1</th><th>Cả Track B</th></tr>
+  ${META.nhom.map(g=>`<tr><td class="pc">${g.diem}</td><td><b>${g.ten}</b><br><span class="dim sml">${g.goc}</span></td>${g.id==="10"?`<td colspan=2><button class="chip" data-tab="bc" style="padding-left:11px">Báo cáo 2 trang, mẫu in ra, README, tài liệu API</button><button class="chip" data-tab="test" style="padding-left:11px">Kiểm thử tự động</button></td>`:`<td>${chips(by("s1",g.id))}</td><td>${chips(by("all",g.id))}</td>`}</tr>`).join("")}</table>
+  <h2 class="n">Từng câu của đề bài</h2>
+  <table class="tb"><tr><th>Phần</th><th style="width:46%">Yêu cầu</th><th>Xem ở</th></tr>${META.yeucau.map(y=>`<tr><td><span class="ai ${y.ai.startsWith("S")?"S"+y.ai.slice(-1):""}" ${y.ai.startsWith("S")?"":'style="background:#e8ecf1"'}>${y.ai}</span></td><td>${H(y.nghia)}<br><i class="dim sml">“${H(y.goc)}”</i></td><td>${chips(y.ids)}</td></tr>`).join("")}</table>
+  <p class="dim sml" style="margin-top:18px">Đồ án: <code>${H(META.repo)}</code><br>Dữ liệu demo để riêng ở: <code>${H(S.live.storage)}</code></p></div>`);
+}
+const FAULTS=[["HOTEL","delay_ms=3500","Hotel chậm 3,5 giây"],["HOTEL","delay_ms=6000","Hotel chậm 6 giây (quá hạn)"],["HOTEL","crash_before_vote","Hotel chết trước khi bỏ phiếu"],["HOTEL","crash_after_vote_log","Hotel chết sau khi ghi phiếu"],["HOTEL","crash_after_commit_log","Hotel chết sau khi ghi commit"],["HOTEL","drop_response","Hotel mất thư trả lời"],
+ ["AIRLINE","delay_ms=3500","Airline chậm 3,5 giây"],["AIRLINE","crash_before_vote","Airline chết trước khi bỏ phiếu"],["AIRLINE","crash_after_vote_log","Airline chết sau khi ghi phiếu"],["AIRLINE","crash_after_commit_log","Airline chết sau khi ghi commit"],["AIRLINE","drop_response","Airline mất thư trả lời"],
+ ["COORD","crash_after_votes_collected","Coordinator chết khi đủ phiếu, chưa ghi quyết định"],["COORD","crash_after_decision_log","Coordinator chết khi đã ghi quyết định"],["COORD","delay_ms=1500","Coordinator chậm 1,5 giây"]];
+function drawTay(){
+  if(!$("#feed")){$("#mid")._h=null;$("#mid").innerHTML=`<div class="head" style="margin-bottom:12px"><h2>Tự thao tác</h2><p>Dùng khi thầy cô muốn thử một trường hợp bất kỳ. Mỗi nút gửi một yêu cầu thật.</p></div>
+  <div class="box"><h3>1. Khách hàng</h3><div class="row">
+   <label class="f">Chuyến bay<select id="fF"><option>VN123<option>VJ456<option value="KHONG_CO">KHONG_CO (không tồn tại)</select></label><label class="f">Số ghế<input id="fA" type="number" value="1" min="0" max="99"></label>
+   <label class="f">Khách sạn<select id="fH"><option>REX_101<option value="SOLD_OUT_999">SOLD_OUT_999 (hết phòng)</select></label><label class="f">Số phòng<input id="fB" type="number" value="1" min="0" max="99"></label></div>
+   <div class="row"><button class="btn" data-op="begin_transaction">BEGIN</button><button class="btn" data-op="end_transaction">END</button><button class="btn" data-op="abort_transaction">ABORT</button><span class="dim">hoặc</span><button class="btn main" data-op="book">Đặt ngay (/book)</button><button class="btn" data-op="again">Gửi lại cùng token</button></div>
+   <div class="row">   <label class="f" style="grid-auto-flow:column;align-items:center">Số khách cùng lúc<input id="fN" type="number" value="5" min="2" max="20"></label><button class="btn" data-op="crowd">Đặt cùng lúc</button></div></div>
+  <div class="box"><h3>2. Gây lỗi</h3><div class="row"><label class="f">Lỗi sẽ xảy ra ở lần gọi kế tiếp<select id="fX">${FAULTS.map((f,i)=>`<option value="${i}">${f[2]}`).join("")}</select></label><button class="btn" data-op="fault">Gài lỗi</button><button class="btn" data-op="nofault">Gỡ mọi lỗi</button></div></div>
+  <div class="box"><h3>3. Tắt và bật server</h3><div class="row" id="pw"></div></div>
+  <div class="row" style="margin-bottom:8px"><h3 style="font-size:18px">Kết quả</h3><span class="dim sml">Mới nhất ở trên</span></div><div id="feed" class="out" style="padding:0"></div>`}
+  const b=S.busy,v=S.live.srv;
+  put($("#pw"),["COORD","AIRLINE","HOTEL"].map(n=>v[n].alive?`<button class="btn red" data-pw="kill" data-n="${n}" ${b?"disabled":""}>Tắt ngang ${VN[n]}</button>`:`<button class="btn" style="color:var(--ok)" data-pw="start" data-n="${n}" ${b?"disabled":""}>Bật lại ${VN[n]}</button>`).join("")+`<button class="btn" data-pw="reset" ${b?"disabled":""}>${b?"Đang chạy…":"Làm mới kho, xóa sổ"}</button>`);
+  put($("#feed"),(S.feed||[]).slice().reverse().map(item).join("")||'<p class="dim">Chưa có thao tác nào.</p>');
+}
+function drawTest(){
+  const t=S.test||{out:[],cases:[]},b=S.busy,ok=t.cases.filter(c=>c.ok).length;
+  const want={s1:30,all:43,scen:10}[t.kind];
+  const a=$("#tcon"),end=!a||a.scrollHeight-a.scrollTop-a.clientHeight<40;
+  if(put($("#mid"),`<div class="pg" style="padding-top:4px"><h2>Kiểm thử tự động</h2><p>Chạy đúng bộ kiểm thử có sẵn trong đồ án, kết quả hiện ra từng dòng.</p>
+  <div class="bar" style="position:static"><button class="btn" data-test="s1" ${b?"disabled":""}>Kiểm thử của Student 1</button><button class="btn" data-test="all" ${b?"disabled":""}>Toàn bộ kiểm thử (pytest)</button><button class="btn" data-test="scen" ${b?"disabled":""}>10 kịch bản lỗi của Student 3 (khoảng 2 phút)</button>${b&&b.kind==="test"?'<button class="btn red" data-act="stop">Dừng</button>':""}</div>
+  ${t.kind?`<div class="box"><div class="big" style="color:var(--${t.wait?"s1":t.code===0?"ok":"bad"})">${t.wait?`Đang chạy: ${ok} đạt`:t.code===0?`Đạt ${ok}/${t.cases.length}`:`Chưa đạt hoặc đã dừng: ${ok} đạt, ${t.cases.length-ok} không đạt`} <span class="dim sml">${t.secs??0} giây</span></div>
+  <p>${H(t.title)}</p><div class="cases">${t.cases.map(c=>`<div>${dot(c.ok?"ok":"fail")}<span class="${t.kind==="scen"?"":"mono"}">${H(c.name)}</span></div>`).join("")}</div></div>
+  <div class="tcon" id="tcon"><span style="color:#9fc6f2">&gt; ${H(t.cmd)}</span>\n${t.out.slice(-600).map(TX).join("\n")}</div>`:""}</div>`)&&end&&$("#tcon"))$("#tcon").scrollTop=1e9;
+}
+let docText={};
+function drawBc(){
+  const D=[["report","Báo cáo 2 trang (PDF)"],["trace","Mẫu in ra"],["s1","Báo cáo Student 1"],["s2","Ghi chú Student 2"],["readme","README"]].filter(d=>META.docs[d[0]]);
+  const txt=docSel!=="report";
+  if(txt&&docText[docSel]==null){docText[docSel]="Đang mở…";fetch("/doc/"+docSel).then(r=>r.text()).then(t=>{docText[docSel]=t;draw()})}
+  put($("#mid"),`<div class="pg" style="padding-top:4px"><h2>Báo cáo và tài liệu</h2><div class="sub">${D.map(d=>`<button class="btn" data-doc="${d[0]}" aria-pressed="${d[0]===docSel}">${d[1]}</button>`).join("")}<a class="btn" style="text-decoration:none;color:var(--s1)" href="http://127.0.0.1:8000/docs" target="_blank" rel="noopener">Tài liệu API của Coordinator ↗</a></div>
+  ${txt?`<pre class="doc">${H(docText[docSel])}</pre>`:'<iframe class="doc" src="/doc/report#view=FitH" title="Báo cáo thiết kế"></iframe>'}</div>`);
+}
+
+/* ------------------------------------------------ vòng lặp */
+function draw(){
+  if(!S||!META)return;
+  drawNav();$("#main").className=tab==="s1"||tab==="all"?"":tab==="tay"?"one":"wide";
+  drawList();drawLive();
+  ({tq:drawTq,s1:drawScen,all:drawScen,tay:drawTay,test:drawTest,bc:drawBc})[tab]();
+  $("#bNoi").setAttribute("aria-pressed",noi);
+  const p=S.problem,bad=Object.entries(S.live.srv).filter(([,s])=>s.bad).map(([n])=>VN[n]);
+  const msg=p?`Cổng ${p.port} đang bị ${p.who} chiếm. Đóng chương trình đó rồi bấm Thử lại.`:bad.length&&!S.busy?`${bad.join(", ")} tự tắt ngoài ý muốn. Thường là do phần mềm diệt virus giữ file. Bấm Thử lại.`:S.note||"";
+  put($("#note"),msg?`<span>${H(msg)}</span><button class="btn sm" data-act="prep">Thử lại</button>`:"");$("#note").classList.toggle("show",!!msg);
+}
+let timer,going=false;
+async function tick(now){
+  if(going&&!now)return;clearTimeout(timer);going=true;
+  try{
+    const want=cur(),r=await fetch(`/api/state?sid=${encodeURIComponent(want)}&tag=${tag}`),j=await r.json();
+    if(want===cur()&&!j.same){S=j;tag=j.tag;draw()}
+    fails=0;$("#lost").classList.remove("show");
+  }catch(e){if(++fails>4)$("#lost").classList.add("show");if(!(e instanceof TypeError))console.error(e)}
+  going=false;clearTimeout(timer);timer=setTimeout(tick,S&&S.busy?250:450);
+}
+function go(t,id){tab=t;if(id)sid[t]=id;tag="";S&&(S.res=null,S.test=null,S.feed=null);$("#mid")._h=null;$("#mid").innerHTML="";$("#mid").scrollTop=0;lastStep=null;xemCu="";save();draw();tick(true)}
+function prep(){if(S&&!S.busy&&!S.clean&&S.current!==cur())post("/api/prepare")}
+const val=q=>$(q).value;
+document.addEventListener("click",e=>{
+  const t=e.target.closest("button");if(!t||t.disabled)return;const d=t.dataset;
+  if(d.tab){go(d.tab);if(d.tab==="tay")prep()}
+  else if(d.go){go(scen(d.go).tab,d.go)}
+  else if(d.sid){go(tab,d.sid);prep()}
+  else if(d.step!=null)post("/api/step",{sid:cur(),i:+d.step});
+  else if(d.test)post("/api/test",{kind:d.test});
+  else if(d.doc){docSel=d.doc;draw()}
+  else if(d.pw)post("/api/manual",{op:d.pw,name:d.n});
+  else if(d.op){const f=FAULTS[+val("#fX")];
+    post("/api/manual",d.op==="fault"?{op:"fault",name:f[0],flag:f[1]}:d.op==="nofault"?{op:"fault",name:"COORD",flag:"reset"}:{op:d.op,flight:val("#fF"),hotel:val("#fH"),fq:+val("#fA"),hq:+val("#fB"),n:Math.min(20,Math.max(2,+val("#fN")||5))})}
+  else if(d.act==="play"){const s=S.res,i=S.current===cur()&&s?Math.max(0,s.steps.findIndex(x=>x.st!=="ok")):0;post("/api/play",{sid:cur(),i})}
+  else if(d.act==="cu"){xemCu=cur();draw()}
+  else if(d.act==="stop")post("/api/stop");
+  else if(d.act==="prep")post("/api/prepare");
+  else if(d.act==="suite")post("/api/suite",{ids:META.scen.filter(s=>s.tab===tab&&(!ngan||s.sao)).map(s=>s.id)});
+  else if(d.act==="suiteall")post("/api/suite",{ids:META.scen.map(s=>s.id)});
+  else if(d.act==="nexts"){const a=META.scen.filter(s=>s.tab===tab&&(!ngan||s.sao)),i=a.findIndex(s=>s.id===cur());if(a[i+1]){go(tab,a[i+1].id);prep()}else go("tq")}
+  else if(t.id==="bNoi"){noi=!noi;draw()}
+  else if(t.id==="bTat"&&confirm("Tắt demo và cả ba server?")){post("/api/quit");setTimeout(()=>$("#lost").classList.add("show"),600)}
+});
+document.addEventListener("change",e=>{if(e.target.id==="ngan"){ngan=e.target.checked;save();draw()}});
+document.addEventListener("toggle",e=>{const k=e.target.dataset&&e.target.dataset.det;if(k){openDet[k]=e.target.open;$("#mid")._h=null}},true);
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.key==="n"||e.key==="N"){noi=!noi;draw()}
+  if(e.key==="ArrowRight"&&(tab==="s1"||tab==="all")){const b=$(".bar .btn.main");if(b&&!b.disabled&&!b.textContent.startsWith("↺")){e.preventDefault();b.click()}}
+});
+fetch("/api/meta").then(r=>r.json()).then(m=>{META=m;["s1","all"].forEach(t=>{if(!scen(sid[t]))sid[t]=META.scen.find(s=>s.tab===t).id});tick()});
+</script>
+</body>
+</html>
