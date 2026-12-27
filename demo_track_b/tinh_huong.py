@@ -29,19 +29,21 @@ YEU_CAU = [
     dict(ai=S1, goc="maintains a write-ahead recovery log on disk",
          nghia="Ghi sổ trên đĩa trước khi báo cho ai.", ids=["b7", "b8", "b9", "b13", "b14"]),
     dict(ai=S2, goc="two independent stateful database servers",
-         nghia="Hai server giữ kho riêng, độc lập nhau.", ids=["a1", "a7"]),
+         nghia="Hai server giữ kho riêng, độc lập nhau.", ids=["c1", "a1", "a7"]),
     dict(ai=S2, goc="local concurrency locks, tentative writes, and rollback recovery",
-         nghia="Có khóa, ghi tạm và hoàn tác.", ids=["a2", "a3"]),
+         nghia="Có khóa, ghi tạm và hoàn tác.", ids=["c4", "c2", "c3", "a2", "a3"]),
     dict(ai=S2, goc="Responds to coordinator prepare/commit/abort phases",
-         nghia="Trả lời đúng ba lệnh của Coordinator.", ids=["a1", "a2"]),
+         nghia="Trả lời đúng ba lệnh của Coordinator.", ids=["c2", "c3", "c6", "a1", "a2"]),
     dict(ai=S2, goc="recovers cleanly if restarted after a crash",
-         nghia="Chết rồi bật lại vẫn phục hồi sạch.", ids=["a8", "a12", "a13"]),
+         nghia="Chết rồi bật lại vẫn phục hồi sạch.", ids=["c8", "c10", "c11", "a8", "a12", "a13"]),
+    dict(ai=S3, goc="Builds the client application",
+         nghia="Có chương trình cho khách đặt chỗ.", ids=["d1"]),
     dict(ai=S3, goc="submits concurrent booking requests",
-         nghia="Gửi nhiều yêu cầu đặt chỗ cùng lúc.", ids=["a5"]),
+         nghia="Gửi nhiều yêu cầu đặt chỗ cùng lúc.", ids=["d2", "d10", "a5"]),
     dict(ai=S3, goc="handles idempotency tokens (preventing double-charging on retries)",
-         nghia="Gửi lại không bị trừ tiền hai lần.", ids=["a6", "b3"]),
+         nghia="Gửi lại không bị trừ tiền hai lần.", ids=["d3", "d4", "d8", "a6", "b3"]),
     dict(ai=S3, goc="a fault-injection utility to simulate network timeouts or participant crashes mid-transaction",
-         nghia="Công cụ gây lỗi: mạng chậm, server chết giữa chừng.", ids=["a11", "a12", "a13", "a17"]),
+         nghia="Công cụ gây lỗi: mạng chậm, server chết giữa chừng.", ids=["d5", "d6", "d7", "d9", "a11", "a12", "a13", "a17"]),
 ]
 
 TINH_HUONG = []
@@ -53,10 +55,13 @@ def M():
     return may_chu.M
 
 
+TAB = {"b": "s1", "c": "s2", "d": "s3", "a": "all"}         # chữ đầu của mã tình huống cho biết nó nằm ở tab nào
+
+
 def T(id, nhom, ten, y, ket, *buoc, sao=False, ai=(S1,), code=(), trich=None):
-    TINH_HUONG.append(dict(id=id, tab="s1" if id[0] == "b" else "all", nhom=nhom, ten=ten, y=y, ket=ket,
+    TINH_HUONG.append(dict(id=id, tab=TAB[id[0]], nhom=nhom, ten=ten, y=y, ket=ket,
                            sao=sao, ai=list(ai), code=list(code), trich=trich, buoc=list(buoc),
-                           quahan=id in ("b5", "a11")))      # hai tình huống cố ý để quá hạn chờ
+                           quahan=id in ("b5", "a11", "d6")))      # các tình huống cố ý để quá hạn chờ
 
 
 def B(ten, fn, *noi):
@@ -1085,4 +1090,657 @@ T("a17", "20", "Thư bị mất trên đường",
   B("Mất phiếu của Hotel", mat_phieu, (S1, "Hotel có trả lời, nhưng thư bị mất. Em không thấy phiếu nên hủy, và Hotel nhả phòng ra.")),
   B("Mất thư xác nhận của Hotel", mat_ack2, (S1, "Lần này quyết định đã là commit, nên em gửi lại."), (S2, "Hotel nhận hai lần nhưng chỉ trừ một lần.")),
   ai=(S3, S1, S2), code=["client_chaos/chaos_injector.py::arm", TM + "Monitor.acknowledge"],
+  trich="simulate network timeouts or participant crashes mid-transaction")
+
+
+# ====================================================================== TAB RIÊNG CỦA STUDENT 2
+# Người trình bày gửi thẳng lệnh cho Airline và Hotel, đóng vai Coordinator. Nhờ vậy phần này
+# tự đứng được một mình, và lệnh nhận vào vẫn y như lệnh Coordinator thật gửi.
+RMWAL = "resource_managers/rm_wal.py::ResourceManagerWAL."
+SRV = "resource_managers/rm_server.py::"
+
+
+def B2(ten, fn, *noi):
+    return B(ten, fn, *[(S2, n) for n in noi])
+
+
+def B3(ten, fn, *noi):
+    return B(ten, fn, *[(S3, n) for n in noi])
+
+
+def dong_vai(r):
+    r.reset(RECOVERY_POLL_INTERVAL="600")
+    r.add(k="text", text="Ở đây người trình bày đóng vai Coordinator, gửi thẳng lệnh cho server kho. Airline và Hotel được "
+                         "cấu hình để lâu mới tự hỏi Coordinator, nhờ vậy giao dịch thử đứng yên cho thầy cô nhìn.")
+
+
+KHO = {"AIRLINE": "Airline", "HOTEL": "Hotel"}
+
+
+def xin(r, name, tx, rid, q=1, title=None, bg=False):
+    r.tx = tx
+    return r.call(title or "Gửi PREPARE cho %s: giao dịch %s xin %d chỗ %s" % (KHO[name], tx, q, rid), "/prepare",
+                  {"tx_id": tx, "resource_id": rid, "quantity": q}, target=name, keep=False, bg=bg)
+
+
+def lenh(r, name, op, tx, title=None):
+    r.tx = tx
+    return r.call(title or "Gửi %s cho %s: giao dịch %s" % (op.upper(), KHO[name], tx), "/" + op, {"tx_id": tx},
+                  target=name, keep=False)
+
+
+def giu(name, rid):
+    """(số trong kho thật, giao dịch đang khóa, [trước, sau] của bản ghi tạm) hỏi thẳng server."""
+    s = M().state(name)
+    temp = next(([t["before"], t["after"]] for t in s["tentative"].values() if t["resource_id"] == rid), None)
+    return s["resources"][rid]["available"], s["locks"].get(rid), temp
+
+
+def file_kho(r, name, title):
+    p = path(r, name).with_name(name + "_db.json")
+    r.add(k="raw", title=title, name=name, file=name + "_db", path=str(p), rows=p.read_text("utf-8").rstrip().split("\n"), cut=False)
+
+
+def kho_rieng(r):
+    r.kill("HOTEL", why="Tắt ngang Hotel, chỉ còn Airline")
+    a = xin(r, "AIRLINE", "Tx_rieng", "VN123")
+    b = lenh(r, "AIRLINE", "abort", "Tx_rieng")
+    r.check("Hotel chết, Airline vẫn nhận lệnh bình thường", a.body.get("vote") == "VOTE_COMMIT" and b.status == "ACK",
+            "%s, %s" % (a.body.get("vote"), b.status))
+
+
+def kho_nho(r):
+    r.start("HOTEL")
+    a = r.call("Đặt một chuyến để hai kho cùng đổi số", "/book", r.trip())
+    r.complete()
+    r.kill("AIRLINE", "HOTEL", why="Tắt ngang cả hai server kho")
+    r.start("AIRLINE", "HOTEL")
+    r.check("Đặt chỗ thành công trước khi tắt", a.status == "COMMITTED", a.status)
+    r.stock(VN123=9, REX_101=4, note="Tắt rồi bật lại vẫn nhớ đúng số.")
+
+
+def rm_prepare(r):
+    dong_vai(r)
+    a = xin(r, "AIRLINE", "Tx_A", "VN123")
+    r.snap("Airline ở READY: đã hứa, chờ quyết định")
+    r.log("Sổ của Airline trên đĩa", "AIRLINE")
+    n, lock, temp = giu("AIRLINE", "VN123")
+    r.check("Airline trả lời VOTE_COMMIT", a.body.get("vote") == "VOTE_COMMIT", "%s, %s" % (a.body.get("vote"), a.body.get("reason")))
+    r.check("Đã khóa ghế và ghi tạm 10 → 9, kho thật vẫn là 10", (n, lock, temp) == (10, "Tx_A", [10, 9]),
+            "kho %s, khóa bởi %s, ghi tạm %s" % (n, lock, temp))
+    r.check_log("VOTE_COMMIT", name="AIRLINE")
+
+
+def rm_commit(r):
+    a = lenh(r, "AIRLINE", "commit", "Tx_A")
+    r.line(r"AIRLINE\] Recv GLOBAL_COMMIT -> Log GLOBAL_COMMIT", "Ghi sổ trước.")
+    r.line(r"AIRLINE\] Apply -> Release lock -> Reply ACK", "Trừ kho, mở khóa, rồi mới xác nhận.")
+    r.snap("Airline ở COMMIT: hết khóa, hết ghi tạm")
+    r.check("Airline xác nhận ACK", a.status == "ACK", "%s, %s" % (a.status, a.body.get("note")))
+    r.check_log("VOTE_COMMIT", COMMIT, name="AIRLINE")
+    r.stock(VN123=9)
+
+
+def kho_moi(r):
+    r.reset()
+    r.add(k="text", text="Kho đã được làm mới trước bước này: 10 ghế VN123, 5 phòng REX_101.")
+
+
+def rm_that(r):
+    kho_moi(r)
+    book1(r)
+    r.line(r"AIRLINE\] Apply -> Release lock", "Airline nhận lệnh từ Coordinator thật và làm y như vừa rồi.")
+    r.line(r"HOTEL\] Apply -> Release lock", "Hotel cũng vậy.")
+
+
+def rm_abort1(r):
+    dong_vai(r)
+    a = xin(r, "HOTEL", "Tx_A", "REX_101", 2)
+    r.snap("Hotel giữ 2 phòng, ghi tạm 5 → 3")
+    r.check("Hotel đồng ý, kho thật vẫn là 5", a.body.get("vote") == "VOTE_COMMIT" and giu("HOTEL", "REX_101") == (5, "Tx_A", [5, 3]),
+            "kho %s, khóa bởi %s, ghi tạm %s" % giu("HOTEL", "REX_101"))
+
+
+def rm_abort2(r):
+    a = lenh(r, "HOTEL", "abort", "Tx_A")
+    r.line(r"HOTEL\] Recv GLOBAL_ABORT -> Rollback -> Release lock -> Reply ACK", "Bỏ bản ghi tạm, mở khóa, xác nhận.")
+    r.log("Sổ của Hotel", "HOTEL")
+    r.check("Hotel xác nhận ACK", a.status == "ACK", "%s, %s" % (a.status, a.body.get("note")))
+    r.check_log("VOTE_COMMIT", ABORT, name="HOTEL")
+    r.stock(REX_101=5, note="Kho thật chưa từng bị đụng tới, nên không phải cộng bù.")
+
+
+def khoa_a(r):
+    dong_vai(r)
+    xin(r, "AIRLINE", "Tx_A", "VN123")
+    b = xin(r, "AIRLINE", "Tx_B", "VN123")
+    c = xin(r, "AIRLINE", "Tx_C", "VJ456")
+    r.snap("Hai chuyến bay, hai cái khóa riêng")
+    r.check("Tx_B bị từ chối ngay, không phải đứng chờ", b.body.get("reason") == "Lock Conflict", "%s sau %s ms" % (b.body.get("reason"), b.e["ms"]))
+    r.check("Tx_C xin chuyến khác thì vẫn được: khóa theo từng chuyến, không khóa cả kho", c.body.get("vote") == "VOTE_COMMIT", c.body.get("vote"))
+
+
+def khoa_b(r):
+    lenh(r, "AIRLINE", "commit", "Tx_A")
+    lenh(r, "AIRLINE", "abort", "Tx_C")
+    d = xin(r, "AIRLINE", "Tx_D", "VN123")
+    n, lock, temp = giu("AIRLINE", "VN123")
+    r.check("Khóa mở rồi, Tx_D xin được và thấy số mới 9 → 8", d.body.get("vote") == "VOTE_COMMIT" and temp == [9, 8],
+            "kho %s, ghi tạm %s" % (n, temp))
+    lenh(r, "AIRLINE", "abort", "Tx_D")
+    r.stock(VN123=9, VJ456=1)
+
+
+def khoa_c(r):
+    got = [xin(r, "AIRLINE", "Tx_%d" % i, "VN123", bg=True) for i in range(1, 7)]
+    for x in got:
+        x.wait()
+    yes = [x for x in got if x.body.get("vote") == "VOTE_COMMIT"]
+    lose = [x for x in got if x.body.get("reason") == "Lock Conflict"]
+    r.check("6 yêu cầu cùng lúc: đúng 1 giữ được ghế, 5 bị Lock Conflict", (len(yes), len(lose)) == (1, 5), "%d được, %d bị từ chối" % (len(yes), len(lose)))
+    lock = giu("AIRLINE", "VN123")[1]
+    r.check("Người giữ khóa đúng là người được đồng ý", bool(yes) and lock == yes[0].tx, lock)
+    if lock:
+        lenh(r, "AIRLINE", "abort", lock)
+    r.stock(VN123=9)
+
+
+def tu_choi(r):
+    dong_vai(r)
+    a = xin(r, "HOTEL", "Tx_het", "SOLD_OUT_999")
+    b = xin(r, "AIRLINE", "Tx_qua", "VN123", 11)
+    c = xin(r, "HOTEL", "Tx_la", "PHONG_KHONG_CO")
+    r.check("Hết phòng: từ chối", a.body.get("reason") == "Insufficient inventory", a.body.get("reason"))
+    r.check("Xin 11 ghế khi chỉ còn 10: từ chối", b.body.get("reason") == "Insufficient inventory", b.body.get("reason"))
+    r.check("Mã phòng không tồn tại: từ chối", c.body.get("reason") == "Unknown resource", c.body.get("reason"))
+    r.log("Lời từ chối cũng được ghi vào sổ", "HOTEL", tx="Tx_het")
+    d = xin(r, "AIRLINE", "Tx_khong", "VN123", 0)
+    r.check("Xin 0 ghế: chặn ngay ở cửa, HTTP 422", d.code == 422, "HTTP %s" % d.code)
+    r.stock(VN123=10, REX_101=5, SOLD_OUT_999=0, note="Từ chối thì không giữ khóa nào.")
+
+
+def trung1(r):
+    dong_vai(r)
+    a, b = xin(r, "AIRLINE", "Tx_A", "VN123"), xin(r, "AIRLINE", "Tx_A", "VN123", title="Gửi lại y nguyên lệnh PREPARE đó")
+    r.check("Hai lần cùng một câu trả lời", a.body == b.body and a.body.get("vote") == "VOTE_COMMIT", b.body.get("vote"))
+    r.check_log("VOTE_COMMIT", name="AIRLINE")
+    r.check("Chỉ giữ một ghế", giu("AIRLINE", "VN123")[2] == [10, 9], "ghi tạm %s" % giu("AIRLINE", "VN123")[2])
+
+
+def trung2(r):
+    lenh(r, "AIRLINE", "commit", "Tx_A")
+    b = lenh(r, "AIRLINE", "commit", "Tx_A", "Gửi lại COMMIT, như khi thư xác nhận bị mất")
+    r.check("Lần hai chỉ xác nhận: Already committed", b.body.get("note") == "Already committed", b.body.get("note"))
+    r.check_log("VOTE_COMMIT", COMMIT, name="AIRLINE")
+    r.stock(VN123=9, note="Nhận hai lần, trừ một lần.")
+
+
+def trung3(r):
+    a = lenh(r, "AIRLINE", "abort", "Tx_A", "Đòi hủy giao dịch đã commit")
+    b = xin(r, "AIRLINE", "Tx_A", "VN123", 3, "Dùng lại mã Tx_A nhưng đổi thành 3 ghế")
+    c = lenh(r, "AIRLINE", "commit", "Tx_la", "Đòi commit một giao dịch chưa từng bỏ phiếu")
+    d = lenh(r, "AIRLINE", "abort", "Tx_la2", "Hủy một giao dịch chưa từng thấy")
+    r.check("Ba lệnh trái luật đều bị từ chối: HTTP 409", a.code == b.code == c.code == 409, "%s, %s, %s" % (a.code, b.code, c.code))
+    r.check("Hủy giao dịch lạ thì chỉ cần xác nhận, vì không có gì để hoàn tác", d.status == "ACK", d.body.get("note"))
+    r.stock(VN123=9)
+
+
+def ghi_truoc1(r):
+    dong_vai(r)
+    a = xin(r, "HOTEL", "Tx_A", "REX_101")
+    nhan = time.time()
+    r.raw("Nguyên văn sổ của Hotel sau PREPARE", "HOTEL", n=1)
+    row = M().rows("HOTEL", "Tx_A")[0]
+    r.check("Dòng VOTE_COMMIT có trước khi ta nhận được phiếu", a.body.get("vote") == "VOTE_COMMIT" and luc(row) <= nhan,
+            ("sớm hơn %.1f ms" % ((nhan - luc(row)) * 1000)).replace(".", ","))
+    r.check("Dòng sổ nhớ đủ số trước và số sau để làm lại được", (row["before"], row["after"]) == (5, 4), "before=%s, after=%s" % (row["before"], row["after"]))
+
+
+def luc(row):
+    from datetime import datetime
+    return datetime.fromisoformat(row["ts"]).timestamp()
+
+
+def ghi_truoc2(r):
+    file_kho(r, "HOTEL", "File kho của Hotel trước COMMIT")
+    lenh(r, "HOTEL", "commit", "Tx_A")
+    r.raw("Sổ của Hotel sau COMMIT", "HOTEL", n=1)
+    file_kho(r, "HOTEL", "File kho sau COMMIT")
+    sau = path(r, "HOTEL").with_name("HOTEL_db.json").stat().st_mtime
+    ghi = luc(M().rows("HOTEL", "Tx_A")[-1])
+    r.check_log("VOTE_COMMIT", COMMIT, name="HOTEL")
+    r.check("Ghi GLOBAL_COMMIT vào sổ trước, sửa file kho sau", ghi <= sau, ("sớm hơn %.1f ms" % ((sau - ghi) * 1000)).replace(".", ","))
+    r.stock(REX_101=4)
+
+
+def rm_redo1(r):
+    dong_vai(r)
+    xin(r, "HOTEL", "Tx_A", "REX_101")
+    r.fault("HOTEL", "Cho Hotel chết khi đã ghi sổ GLOBAL_COMMIT nhưng chưa trừ kho", crash_after_commit_log=True)
+    a = lenh(r, "HOTEL", "commit", "Tx_A")
+    r.dead("HOTEL")
+    r.log("Sổ của Hotel trên đĩa: đã commit 5 → 4", "HOTEL")
+    file_kho(r, "HOTEL", "File kho trên đĩa: vẫn là 5")
+    n = M().state("HOTEL")
+    r.check("Hotel chết, chưa kịp xác nhận", a.code is None, "mất kết nối")
+    r.check("Sổ đã commit nhưng kho chưa trừ", r_types(r, "HOTEL") == ["VOTE_COMMIT", COMMIT] and n["resources"]["REX_101"]["available"] == 5,
+            "REX_101 = %s, applied_lsn = %s" % (n["resources"]["REX_101"]["available"], n["applied_lsn"]))
+
+
+def rm_redo2(r):
+    r.start("HOTEL")
+    file_kho(r, "HOTEL", "File kho sau khi bật lại")
+    r.stock(REX_101=4, note="Hotel tự đọc sổ và trừ nốt, không cần ai gửi lại lệnh.")
+    r.kill("HOTEL", why="Tắt Hotel lần nữa để thử REDO lặp lại")
+    r.start("HOTEL")
+    b = lenh(r, "HOTEL", "commit", "Tx_A", "Gửi lại COMMIT như Coordinator vẫn làm")
+    r.check("Hotel nhớ là đã làm rồi", b.body.get("note") == "Already committed", b.body.get("note"))
+    r.stock(REX_101=4, note="Vẫn chỉ trừ một lần.")
+
+
+def rm_rach(r):
+    dong_vai(r)
+    xin(r, "HOTEL", "Tx_A", "REX_101")
+    lenh(r, "HOTEL", "commit", "Tx_A")
+    r.kill("HOTEL", why="Mất điện: Hotel tắt ngang")
+    with path(r, "HOTEL").open("ab") as f:
+        f.write(b'{"after":3,"before":4,"lsn":3,"quan')
+    r.add(k="act", icon="edit", title="Để lại nửa dòng chữ ở cuối sổ, như khi mất điện lúc đang ghi", detail=str(path(r, "HOTEL")))
+    r.raw("File sổ lúc này", "HOTEL", n=2)
+    r.start("HOTEL")
+    r.raw("File sổ sau khi bật lại", "HOTEL", n=2)
+    r.check("Nửa dòng rác đã bị cắt, 2 dòng thật còn nguyên", all_types(r, "HOTEL") == ["VOTE_COMMIT", COMMIT], " → ".join(all_types(r, "HOTEL")))
+    r.stock(REX_101=4)
+
+
+def rm_hong(r):
+    r.kill("HOTEL")
+    p = path(r, "HOTEL")
+    dung = p.read_bytes()
+    p.write_bytes(b"#" + dung[1:])
+    r.add(k="act", icon="edit", title="Sửa hỏng một ký tự ở dòng số 1, không phải dòng cuối", detail=str(p))
+    m, srv = M(), M().srv["HOTEL"]
+    m.spawn("HOTEL")
+    srv.may_die = True
+    r.add(k="act", icon="start", title="Bật lại Hotel với cuốn sổ hỏng", detail="python " + " ".join(m.command("HOTEL")))
+    end = time.monotonic() + 20
+    while not srv.last_error and srv.alive and time.monotonic() < end:
+        time.sleep(0.05)
+    r.add(k="line", src="HOTEL", line=srv.last_error or "(không có dòng lỗi)", t="", cap="Lý do Hotel không nhận việc.")
+    a = xin(r, "HOTEL", "Tx_B", "REX_101")
+    r.check("Hotel phát hiện sổ hỏng ở giữa", "Invalid non-final WAL record" in srv.last_error, srv.last_error)
+    r.check("Hotel đứng ở RECOVERING và từ chối mọi lệnh: HTTP 503", a.code == 503, "HTTP %s, %s" % (a.code, a.body.get("detail")))
+    r.tx = "Tx_A"
+    r.kill("HOTEL", why="Tắt Hotel để trả lại sổ đúng")
+    p.write_bytes(dung)
+    r.add(k="act", icon="edit", title="Khôi phục file sổ đúng từ bản sao lưu", detail=str(p))
+    r.start("HOTEL")
+    r.stock(REX_101=4, note="Sổ đúng thì chạy lại được ngay.")
+
+
+def rm_ready1(r):
+    r.kill("COORD", why="Tắt Coordinator, để Hotel không hỏi được ai")
+    a = xin(r, "HOTEL", "Tx_do_dang", "REX_101")
+    r.kill("HOTEL", why="Hotel chết khi vừa hứa xong")
+    r.log("Sổ của Hotel trên đĩa", "HOTEL")
+    r.check("Hotel đã hứa trước khi chết", a.body.get("vote") == "VOTE_COMMIT", a.body.get("vote"))
+    r.check_log("VOTE_COMMIT", name="HOTEL")
+
+
+def rm_ready2(r):
+    r.start("HOTEL")
+    r.line(r"HOTEL\] Phase 1 recovery complete", "Giai đoạn 1: chỉ cần đọc sổ của mình.")
+    time.sleep(2.2)
+    r.snap("Hơn 2 giây sau, Hotel vẫn giữ phòng và chờ")
+    r.check("Hotel tự khóa lại phòng và dựng lại bản ghi tạm từ sổ", giu("HOTEL", "REX_101") == (5, "Tx_do_dang", [5, 4]),
+            "kho %s, khóa bởi %s, ghi tạm %s" % giu("HOTEL", "REX_101"))
+    b = xin(r, "HOTEL", "Tx_khac", "REX_101")
+    r.check("Trong lúc đó, người khác không lấy được phòng này", b.body.get("reason") == "Lock Conflict", b.body.get("reason"))
+    r.tx = "Tx_do_dang"
+
+
+def rm_ready3(r):
+    r.start("COORD")
+    r.quiet()
+    r.line(r"COORD\] Unknown transaction -> Log GLOBAL_ABORT \(presumed\) \(Tx_do_dang\)", "Giai đoạn 2: Hotel hỏi, Coordinator không biết giao dịch này nên trả lời hủy.")
+    r.line(r"HOTEL\] Recv GLOBAL_ABORT -> Rollback -> Release lock", "Có câu trả lời rồi Hotel mới mở khóa.")
+    r.check_log("VOTE_COMMIT", ABORT, name="HOTEL", tx="Tx_do_dang")
+    r.stock(REX_101=5, note="Không ai phải sửa tay.")
+
+
+def rm_init(r):
+    dong_vai(r)
+    r.fault("HOTEL", "Cho Hotel chết khi vừa nhận câu hỏi, chưa bỏ phiếu", crash_before_vote=True)
+    a = xin(r, "HOTEL", "Tx_A", "REX_101")
+    r.dead("HOTEL")
+    r.check("Không có câu trả lời, sổ của Hotel không có dòng nào", a.code is None and not all_types(r, "HOTEL"), "sổ trống")
+    r.start("HOTEL")
+    r.check("Sống lại, Hotel không giữ gì vì chưa từng hứa", giu("HOTEL", "REX_101") == (5, None, None), "kho 5, không khóa")
+    b = xin(r, "HOTEL", "Tx_B", "REX_101")
+    c = lenh(r, "HOTEL", "commit", "Tx_B")
+    r.check("Nhận giao dịch mới được ngay", b.body.get("vote") == "VOTE_COMMIT" and c.status == "ACK", "%s, %s" % (b.body.get("vote"), c.status))
+    r.stock(REX_101=4)
+
+
+T("c1", "40", "Hai server kho độc lập, tự nhớ dữ liệu",
+  "Airline và Hotel là hai tiến trình riêng, mỗi bên một file kho và một cuốn sổ riêng.",
+  "Một bên chết không kéo bên kia chết theo. Tắt rồi bật lại vẫn nhớ đúng số chỗ.",
+  B2("Hai kho riêng, hai sổ riêng", gioi_thieu,
+     "Phần của em là hai server kho: Airline giữ ghế, Hotel giữ phòng. Mỗi bên là một tiến trình riêng, có file kho và sổ riêng."),
+  B2("Hotel chết, Airline vẫn chạy", kho_rieng, "Em tắt ngang Hotel. Airline không bị ảnh hưởng, vẫn nhận lệnh bình thường."),
+  B2("Tắt cả hai rồi bật lại", kho_nho, "Đề bài gọi đây là stateful server: server có nhớ dữ liệu. Em đặt một chuyến, tắt cả hai kho, bật lại, số vẫn đúng."),
+  sao=True, ai=(S2,), code=[SRV + "create_app", RM + "_load_database"], trich="two independent stateful database servers")
+
+T("c2", "40", "PREPARE rồi COMMIT: từ lời hứa tới trừ kho",
+  "Gửi từng lệnh một để thấy kho đi qua ba trạng thái INIT → READY → COMMIT.",
+  "PREPARE chỉ khóa và ghi tạm. Kho thật chỉ đổi khi nhận COMMIT.",
+  B2("PREPARE: khóa ghế và ghi tạm", rm_prepare,
+     "Em đóng vai Coordinator, gửi thẳng lệnh PREPARE cho Airline.",
+     "Airline kiểm tra còn chỗ, khóa ghế, ghi lời hứa vào sổ rồi mới trả lời đồng ý. Kho thật vẫn là 10, số 9 chỉ là ghi tạm."),
+  B2("COMMIT: trừ kho thật, mở khóa", rm_commit, "Bây giờ em gửi COMMIT. Airline ghi sổ, trừ kho từ 10 xuống 9, mở khóa rồi xác nhận."),
+  B2("Ráp với Coordinator thật", rm_that, "Đây là khi ráp với Coordinator thật của bạn Student 1. Hai kho của em nhận đúng hai lệnh đó và làm y hệt."),
+  sao=True, ai=(S2,), code=[RM + "prepare_transaction", RM + "commit_transaction"],
+  trich="Responds to coordinator prepare/commit/abort phases")
+
+T("c3", "40", "PREPARE rồi ABORT: hoàn tác",
+  "Hotel đã giữ hai phòng nhưng quyết định chung là hủy.",
+  "Hoàn tác chỉ là bỏ bản ghi tạm và mở khóa, vì kho thật chưa hề bị sửa.",
+  B2("PREPARE: giữ 2 phòng", rm_abort1, "Hotel đồng ý giữ hai phòng: ghi tạm từ 5 xuống 3. Kho thật vẫn là 5."),
+  B2("ABORT: bỏ ghi tạm", rm_abort2, "Lệnh hủy tới. Hotel chỉ cần bỏ bản ghi tạm và mở khóa. Kho thật chưa từng bị sửa nên không phải cộng bù."),
+  sao=True, ai=(S2,), code=[RM + "abort_transaction"], trich="local concurrency locks, tentative writes, and rollback recovery")
+
+T("c4", "40", "Khóa: mỗi chỗ chỉ một giao dịch được giữ",
+  "Khóa theo từng chuyến bay, từng loại phòng. Ai đến sau thì bị từ chối ngay chứ không đứng chờ.",
+  "Không bán trùng chỗ, và không chờ nhau nên không tạo ra deadlock.",
+  B2("Hai giao dịch xin cùng một chuyến", khoa_a,
+     "Tx_A đang giữ VN123. Tx_B xin cùng chuyến thì bị từ chối ngay với lý do Lock Conflict. Tx_C xin chuyến khác thì vẫn được."),
+  B2("Khóa mở, người sau vào được", khoa_b, "Khóa chỉ mở khi giao dịch commit hoặc hủy xong. Đó là strict two-phase locking. Tx_D vào sau và thấy ngay số mới."),
+  B2("6 giao dịch xin cùng một lúc", khoa_c, "Em gửi sáu yêu cầu cùng một thời điểm. Đúng một yêu cầu giữ được, năm yêu cầu còn lại bị từ chối."),
+  sao=True, ai=(S2,), code=[RM + "prepare_transaction"], trich="local concurrency locks, tentative writes, and rollback recovery")
+
+T("c5", "40", "Khi nào kho trả lời không",
+  "Kho phải tự kiểm tra trước khi hứa, vì đã hứa thì không được đổi ý.",
+  "Hết chỗ, sai mã hay sai số lượng đều bị từ chối, và không giữ khóa nào.",
+  B2("Thử bốn yêu cầu không hợp lệ", tu_choi,
+     "Hết phòng, xin nhiều hơn số còn lại, và mã phòng không có thật: cả ba đều bị trả lời VOTE_ABORT kèm lý do. Xin 0 ghế thì bị chặn ngay ở cửa."),
+  ai=(S2,), code=[RM + "prepare_transaction", "common/schemas.py::PrepareRequest"])
+
+T("c6", "40", "Nhận lệnh trùng hoặc lệnh sai",
+  "Mạng có thể làm một lệnh đến hai lần. Kho phải chịu được chuyện đó.",
+  "Lệnh trùng thì trả lời như cũ, không trừ thêm. Lệnh trái luật thì bị từ chối.",
+  B2("PREPARE hai lần", trung1, "Cùng một lệnh PREPARE đến hai lần. Airline trả lời y như cũ, sổ chỉ có một dòng, chỉ giữ một ghế."),
+  B2("COMMIT hai lần", trung2, "COMMIT đến hai lần thì lần sau chỉ xác nhận là đã làm rồi. Kho không bị trừ thêm."),
+  B2("Lệnh trái luật", trung3, "Đã commit thì không hủy được, chưa hứa thì không commit được, một mã giao dịch không dùng cho hai nội dung khác nhau."),
+  sao=True, ai=(S2,), code=[RM + "commit_transaction", RM + "abort_transaction"],
+  trich="Responds to coordinator prepare/commit/abort phases")
+
+T("c7", "30", "Ghi sổ trước, trả lời và trừ kho sau",
+  "Mỗi kho có sổ riêng, ép xuống đĩa bằng fsync. So giờ ghi thật để thấy thứ tự.",
+  "Lời hứa và quyết định đều nằm trên đĩa trước khi có hành động nào xảy ra.",
+  B2("Ghi lời hứa rồi mới trả lời", ghi_truoc1, "Hotel ghi VOTE_COMMIT xuống đĩa rồi mới trả lời. Dòng sổ có số trước và số sau, để khi cần thì làm lại được."),
+  B2("Ghi quyết định rồi mới trừ kho", ghi_truoc2, "Khi có COMMIT, Hotel ghi sổ trước rồi mới thay file kho. File kho có applied_lsn, cho biết đã làm tới dòng sổ nào."),
+  sao=True, ai=(S2,), code=[RMWAL + "append", RMWAL + "write_database"], trich="Stable Storage Write-Ahead Logging (slide 54)")
+
+T("c8", "30", "Đã ghi sổ, chưa trừ kho thì chết (REDO)",
+  "Hotel chết đúng giữa hai việc: sổ đã ghi 5 → 4, file kho vẫn là 5.",
+  "Bật lại, Hotel so sổ với applied_lsn rồi trừ nốt, đúng một lần.",
+  B2("Gây sập giữa hai việc", rm_redo1, "Trong sổ, Hotel đã commit 5 xuống 4. Nhưng file kho trên đĩa vẫn là 5, vì nó chết trước khi kịp trừ."),
+  B2("Bật lại Hotel", rm_redo2, "Hotel đọc sổ, thấy còn một dòng commit chưa làm nên trừ nốt. Đó là REDO. Bật lại thêm lần nữa cũng không trừ hai lần."),
+  sao=True, ai=(S2,), code=[RM + "commit_transaction", RM + "_recover_phase_one"], trich="recovers cleanly if restarted after a crash")
+
+T("c9", "30", "Cuốn sổ bị hỏng",
+  "Hỏng ở dòng cuối và hỏng ở giữa được xử lý khác nhau.",
+  "Dòng cuối ghi dở thì cắt bỏ. Hỏng ở giữa thì không nhận việc, chứ không đoán bừa.",
+  B2("Dòng cuối ghi dở", rm_rach, "Mất điện lúc đang ghi để lại nửa dòng ở cuối. Hotel cắt nửa dòng đó, các dòng thật còn nguyên."),
+  B2("Hỏng ở giữa sổ", rm_hong, "Hỏng ở giữa thì không còn tin được cuốn sổ. Hotel đứng ở trạng thái RECOVERING và từ chối mọi lệnh, cho tới khi có sổ đúng."),
+  ai=(S2,), code=[RMWAL + "read_and_repair"])
+
+T("c10", "20", "Chết khi đã hứa: phục hồi hai giai đoạn",
+  "Hotel đã ghi VOTE_COMMIT rồi chết, và Coordinator cũng đang tắt.",
+  "Giai đoạn 1 đọc sổ để giữ lại lời hứa. Giai đoạn 2 hỏi Coordinator để biết kết quả.",
+  B2("Hotel hứa xong rồi chết", rm_ready1, "Hotel đã ghi lời hứa vào sổ rồi chết. Khóa nằm trong bộ nhớ nên mất, nhưng lời hứa trong sổ thì còn."),
+  B2("Giai đoạn 1: đọc sổ, khóa lại phòng", rm_ready2,
+     "Bật lại, Hotel đọc sổ, biết mình còn nợ một lời hứa nên khóa lại đúng phòng đó. Chưa hỏi được ai thì phải chờ, không được tự ý bỏ."),
+  B2("Giai đoạn 2: hỏi Coordinator", rm_ready3, "Coordinator chạy lại, Hotel hỏi được kết quả. Giao dịch này Coordinator không biết nên trả lời là hủy, Hotel mở khóa."),
+  sao=True, ai=(S2,), code=[RM + "_recover_phase_one", RM + "_phase_two_loop"], trich="recovers cleanly if restarted after a crash")
+
+T("c11", "20", "Chết sau khi hứa, sống lại nhận COMMIT",
+  "Đủ hai phiếu nên quyết định là commit, dù Hotel đang chết.",
+  "Sống lại, Hotel làm nốt phần của mình. Hai kho khớp nhau.",
+  B2("Hotel bỏ phiếu xong rồi chết", sau_phieu1, "Hotel đã đồng ý rồi mới chết. Airline đã trừ ghế, còn Hotel chưa trừ phòng."),
+  B2("Hotel sống lại và làm nốt", sau_phieu2, "Hotel sống lại, vẫn nhớ lời hứa, nhận quyết định commit và trừ phòng. Hai kho khớp nhau."),
+  sao=True, ai=(S2,), code=[RM + "_recover_phase_one", RM + "commit_transaction"], trich="recovers cleanly if restarted after a crash")
+
+T("c12", "20", "Chết khi chưa hứa gì",
+  "Hotel chết trước khi ghi phiếu, nên sổ không có dòng nào.",
+  "Chưa hứa thì không nợ gì. Bật lại là nhận khách mới được ngay.",
+  B2("Gây sập rồi bật lại Hotel", rm_init, "Hotel chết khi vừa nhận câu hỏi. Sổ trống, nên bật lại nó không giữ phòng nào và nhận giao dịch mới ngay."),
+  ai=(S2,), code=[RM + "_before_request", RM + "_recover_phase_one"])
+
+
+# ====================================================================== TAB RIÊNG CỦA STUDENT 3
+CHAOS = "client_chaos/chaos_injector.py::"
+
+
+def khach(r, title, *args):
+    return r.tool(title, "client_chaos.rpc_client", *args)
+
+
+def mot_khach(r):
+    out = dem(khach(r, "Chạy client: một khách đặt VN123 và REX_101", "--flight", "VN123", "--hotel", "REX_101"))
+    focus(r)
+    r.complete()
+    r.check("Client nhận kết quả COMMITTED", out == {"COMMITTED": 1}, out)
+    r.stock(VN123=9, REX_101=4)
+
+
+def mot_khach2(r):
+    out = khach(r, "Khách thứ hai chọn khách sạn đã hết phòng", "--flight", "VN123", "--hotel", "SOLD_OUT_999")
+    focus(r)
+    r.complete()
+    r.check("Client nhận ABORTED kèm lý do, và không gửi lại vô ích", dem(out) == {"ABORTED": 1} and any("sau 1 lần gửi" in x for x in out),
+            next((x for x in out if "ABORTED" in x), ""))
+    r.stock(VN123=9, SOLD_OUT_999=0, note="Không bị giữ ghế nào.")
+
+
+def token_tay1(r):
+    a = khach(r, "Khách An đặt chỗ với token An-2026", "--token", "An-2026")
+    b = khach(r, "An chạy lại client với đúng token đó", "--token", "An-2026")
+    focus(r)
+    r.complete()
+    ma = [re.search(r"Tx_\w+", " ".join(x)).group() for x in (a, b)]
+    r.check("Hai lần nhận cùng một mã giao dịch", ma[0] == ma[1], " và ".join(ma))
+    r.check("Coordinator chỉ mở một giao dịch", all_types(r, "COORD").count(START) == 1, "%d dòng START_2PC" % all_types(r, "COORD").count(START))
+    r.stock(VN123=9, REX_101=4, note="Trừ một lần.")
+
+
+def token_tay2(r):
+    b = r.call("Dùng token An-2026 cho một chuyến khác", "/book", r.trip(flight="VJ456", token="An-2026"))
+    r.check("Bị từ chối: HTTP 409", b.code == 409, "HTTP %s, %s" % (b.code, b.body.get("detail")))
+    r.stock(VJ456=1, VN123=9, REX_101=4)
+
+
+def chaos1(r):
+    a = r.call("Đặt một chuyến khi chưa gài lỗi", "/book", r.trip())
+    r.complete()
+    r.fault("HOTEL", "Gài lỗi: Hotel chậm 1 giây", tool=True, delay_ms=1000)
+    out = r.tool("Xem các lỗi đang gài", "client_chaos.chaos_injector", "show")
+    b = r.call("Đặt một chuyến y như vậy khi đã gài lỗi", "/book", r.trip())
+    r.complete()
+    r.check("Công cụ báo đúng lỗi đang gài", any("HOTEL" in x and "'delay_ms': 1000" in x for x in out), "delay_ms = 1000 ở Hotel")
+    r.check("Lỗi có tác dụng thật: chuyến sau chậm hơn hẳn", a.status == b.status == "COMMITTED" and b.e["ms"] >= 1000 > a.e["ms"],
+            "%s ms so với %s ms" % (a.e["ms"], b.e["ms"]))
+
+
+def chaos2(r):
+    r.tool("Gỡ mọi lỗi", "client_chaos.chaos_injector", "reset")
+    out = r.tool("Xem lại", "client_chaos.chaos_injector", "show")
+    a = r.call("Đặt thêm một chuyến", "/book", r.trip())
+    r.complete()
+    r.check("Không còn lỗi nào được gài", not any("True" in x or "1000" in x for x in out), "tất cả đã tắt")
+    r.check("Hệ thống nhanh trở lại", a.status == "COMMITTED" and a.e["ms"] < 1000, "%s ms" % a.e["ms"])
+    r.stock(VN123=7, REX_101=2, note="Ba chuyến, mỗi chuyến trừ một.")
+
+
+def chet_dau(r):
+    truoc_phieu1(r, tool=True)
+    r.start("HOTEL")
+    r.complete()
+    r.stock(VN123=10, REX_101=5, note="Kết quả: hủy.")
+
+
+def chet_giua(r):
+    kho_moi(r)
+    ready1(r)
+    ready2(r)
+
+
+def chet_cuoi(r):
+    kho_moi(r)
+    redo1(r)
+    r.start("HOTEL")
+    r.complete()
+    r.stock(VN123=9, REX_101=4, note="Kết quả: commit, Hotel trừ nốt khi sống lại.")
+
+
+def nen(r, title, *args):
+    """Chạy client ở nền để kịp tắt, bật server trong lúc client vẫn đang chờ."""
+    import threading
+    box, n = {}, len(r.out)
+
+    def go():
+        try:
+            box["out"] = khach(r, title, *args)
+        except Exception as exc:
+            box["loi"] = exc
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    while len(r.out) == n and t.is_alive():
+        time.sleep(0.01)
+
+    def cho():
+        t.join(90)
+        if "loi" in box:
+            raise box["loi"]
+        return box["out"]
+    return cho
+
+
+def kien_tri(r, flag, why, want):
+    kho_moi(r)
+    r.fault("COORD", why, tool=True, **{flag: True})
+    cho = nen(r, "Client đặt chỗ và tự gửi lại khi mất kết nối", "--timeout", "3")
+    r.dead("COORD")
+    r.start("COORD")
+    out = cho()
+    focus(r)
+    r.complete()
+    r.log("Sổ của Coordinator")
+    r.check("Client gửi lại với cùng token và nhận được kết quả cuối", dem(out) == {want: 1} and any("CÙNG token" in x for x in out), dem(out))
+    r.check("Chỉ có một giao dịch dù gửi nhiều lần", all_types(r, "COORD").count(START) == 1, "%d dòng START_2PC" % all_types(r, "COORD").count(START))
+
+
+def kien_tri1(r):
+    kien_tri(r, "crash_after_decision_log", "Cho Coordinator chết khi đã ghi GLOBAL_COMMIT, chưa trả lời khách", "COMMITTED")
+    r.stock(VN123=9, REX_101=4, note="Đặt đúng một lần.")
+
+
+def kien_tri2(r):
+    kien_tri(r, "crash_after_votes_collected", "Cho Coordinator chết khi đủ phiếu nhưng chưa ghi quyết định", "ABORTED")
+    r.stock(VN123=10, REX_101=5, note="Hủy sạch, không mất chỗ nào.")
+
+
+def hon_loan1(r):
+    cho = nen(r, "10 khách cùng đặt VN123 và REX_101", "--n", "10", "--timeout", "10")
+    r.until(lambda: COMMIT in all_types(r, "HOTEL"), "khách đầu tiên đặt xong")
+    r.kill("HOTEL", why="Đang có khách đặt thì tắt ngang Hotel")
+    r.line(r"No valid vote from HOTEL", "Khách đang tới lượt không có phiếu của Hotel, nên bị hủy.", timeout=12)
+    r.start("HOTEL")
+    r.v["ket"] = dem(cho())
+    r.until(lambda: all_types(r, "COORD").count(DONE) == all_types(r, "COORD").count(START), "mọi giao dịch đóng sổ", 40)
+    r.line(r"\[HOTEL\] Phase 1 recovery complete", "Hotel đọc lại sổ rồi phục vụ tiếp những khách còn lại.")
+    r.check("Cả 10 khách đều có câu trả lời dứt khoát", set(r.v["ket"]) <= {"COMMITTED", "ABORTED"} and sum(r.v["ket"].values()) == 10,
+            ", ".join("%d %s" % (n, k) for k, n in sorted(r.v["ket"].items())))
+
+
+def hon_loan2(r):
+    r.quiet()
+    n = r.v["ket"].get("COMMITTED", 0)
+    a, h = M().state("AIRLINE"), M().state("HOTEL")
+    r.check("Điều 1: không còn khóa hay ghi tạm nào sót lại", not (a["locks"] or h["locks"] or a["tentative"] or h["tentative"]), "0 khóa, 0 ghi tạm")
+    r.stock(VN123=10 - n, REX_101=5 - n, note="Đây là điều 2: số bị trừ đúng bằng %d khách đặt được." % n)
+    ok = lambda s: {t for t, x in s["tx_history"].items() if x["state"] == "COMMITTED"}
+    r.check("Điều 3: giao dịch nào commit ở Airline thì cũng commit ở Hotel", ok(a) == ok(h) and len(ok(a)) == n, "%d và %d giao dịch" % (len(ok(a)), len(ok(h))))
+
+
+T("d1", "40", "Client đặt một chuyến",
+  "Công cụ dòng lệnh rpc_client đóng vai khách: tạo token, gửi yêu cầu, chờ kết quả.",
+  "Khách luôn nhận một câu trả lời rõ ràng: COMMITTED, hoặc ABORTED kèm lý do.",
+  B3("Đặt thành công", mot_khach, "Phần của em là phía khách hàng và bộ gây lỗi. Đây là client thật, chạy bằng dòng lệnh. Nó tạo token, gửi yêu cầu và nhận COMMITTED."),
+  B3("Khách sạn hết phòng", mot_khach2, "Khách sạn hết phòng thì client nhận ABORTED kèm lý do. Đây là kết quả cuối nên client dừng, không gửi lại."),
+  sao=True, ai=(S3,), code=[CLI + "book_trip"], trich="Builds the client application")
+
+T("d2", "40", "Nhiều khách đặt cùng một lúc",
+  "Mỗi khách là một luồng riêng, tất cả xuất phát cùng một thời điểm.",
+  "Không bao giờ bán quá số chỗ, và khách thua không giữ lại chỗ nào.",
+  B3("5 khách, 1 ghế cuối", nam_khach, "Chuyến VJ456 chỉ còn đúng một ghế. Năm khách bấm cùng lúc, đúng một người được."),
+  B3("10 khách, 5 phòng", muoi_khach, "Còn 10 ghế nhưng chỉ có 5 phòng. Đúng 5 khách được cả hai, 5 khách kia được trả lại ghế."),
+  sao=True, ai=(S3,), code=[CLI + "run_concurrent"], trich="submits concurrent booking requests")
+
+T("d3", "40", "Có token và không có token",
+  "Cùng một mạng chậm, so hai loại khách: gửi lại với token cũ và gửi lại với token mới.",
+  "Có token: gửi nhiều lần, trừ một lần. Không có token: gửi bao nhiêu lần, trừ bấy nhiêu lần.",
+  B3("Khách dùng token", co_token, "Khách chờ nửa giây không thấy trả lời nên gửi lại, luôn dùng cùng một token. Kho chỉ bị trừ một."),
+  B3("Khách ngây thơ, mỗi lần một token mới", khong_token, "Đây là cách làm sai, em cố ý viết để so sánh. Một chuyến đi mà bị trừ nhiều lần. Đó là double-charging."),
+  sao=True, ai=(S3,), code=[CLI + "book_trip"], trich="handles idempotency tokens (preventing double-charging on retries)")
+
+T("d4", "40", "Chạy lại client với token cũ",
+  "Khách tắt máy rồi mở lại, vẫn giữ token của lần đặt trước.",
+  "Token cũ nhận lại kết quả cũ. Không dùng token cũ cho chuyến khác được.",
+  B3("Chạy client hai lần, cùng token", token_tay1, "Em chạy client hai lần với cùng một token. Hai lần nhận về cùng một mã giao dịch, kho chỉ trừ một."),
+  B3("Dùng token cũ cho chuyến khác", token_tay2, "Token gắn với đúng một nội dung. Đổi sang chuyến khác mà vẫn dùng token cũ thì bị từ chối."),
+  ai=(S3,), code=[CLI + "book_trip"], trich="handles idempotency tokens (preventing double-charging on retries)")
+
+T("d5", "20", "Bộ gây lỗi: gài, xem, gỡ",
+  "Công cụ chaos_injector bật lỗi vào từng server đang chạy, không phải sửa code.",
+  "Lỗi có tác dụng thật, xem lại được và gỡ được bất cứ lúc nào.",
+  B3("Gài lỗi mạng chậm vào Hotel", chaos1, "Đây là bộ gây lỗi của em. Em gài cho Hotel chậm một giây, rồi đo lại: chuyến sau chậm hơn hẳn."),
+  B3("Gỡ lỗi", chaos2, "Gỡ ra là hệ thống trở lại bình thường."),
+  sao=True, ai=(S3,), code=[CHAOS + "arm", CHAOS + "show", CHAOS + "reset_all"], trich="includes a fault-injection utility")
+
+T("d6", "20", "Mạng chậm quá hạn chờ",
+  "Hotel không chết, chỉ trả lời muộn hơn hạn 5 giây.",
+  "Quá hạn thì hủy. Câu trả lời đến muộn không lật được quyết định.",
+  B3("Hotel chậm 6 giây", lambda r: qua_han1(r, tool=True), "Em làm Hotel chậm sáu giây. Coordinator chỉ chờ năm giây nên hủy, khách không phải chờ mãi."),
+  B3("Câu trả lời đến muộn", qua_han2, "Hotel trả lời muộn thì cũng không đổi được quyết định, và không giữ phòng nào."),
+  sao=True, ai=(S3,), code=[CHAOS + "delay", TM + "Monitor.collect_votes"], trich="simulate network timeouts or participant crashes mid-transaction")
+
+T("d7", "20", "Hotel chết ở ba thời điểm khác nhau",
+  "Cùng một lần đặt chỗ, em cho Hotel chết sớm, chết giữa và chết muộn.",
+  "Chưa có đủ phiếu thì hủy. Đã có quyết định commit thì phải làm tới cùng.",
+  B3("Chết trước khi bỏ phiếu", chet_dau, "Thời điểm một: Hotel chết khi chưa bỏ phiếu. Không có phiếu thì hủy, Airline trả lại ghế."),
+  B3("Chết sau khi ghi phiếu", chet_giua, "Thời điểm hai: Hotel đã ghi phiếu nhưng chưa kịp gửi. Vẫn hủy, và Hotel sống lại thì hỏi kết quả rồi nhả phòng."),
+  B3("Chết sau khi ghi commit", chet_cuoi, "Thời điểm ba: đã có quyết định commit. Hotel sống lại phải trừ nốt, không được đổi ý."),
+  sao=True, ai=(S3,), code=[CHAOS + "arm", RM + "_take_flag"], trich="simulate network timeouts or participant crashes mid-transaction")
+
+T("d8", "20", "Coordinator chết giữa chừng, khách vẫn có kết quả",
+  "Client mất kết nối nhưng không bỏ cuộc: nó chờ lâu dần rồi gửi lại với cùng token.",
+  "Khách luôn biết kết quả cuối, và không bao giờ bị đặt hai lần.",
+  B3("Chết khi đã ghi quyết định", kien_tri1, "Client đang chờ thì Coordinator chết. Client tự gửi lại cùng token, tới khi Coordinator sống lại và trả lời COMMITTED."),
+  B3("Chết khi chưa ghi quyết định", kien_tri2, "Lần này Coordinator chết trước khi ghi quyết định. Client cũng gửi lại, và nhận câu trả lời dứt khoát là ABORTED."),
+  sao=True, ai=(S3,), code=[CLI + "book_trip"], trich="handles idempotency tokens (preventing double-charging on retries)")
+
+T("d9", "20", "Thư bị mất trên đường",
+  "Hotel làm xong nhưng câu trả lời không tới nơi. Mất phiếu và mất xác nhận có kết quả khác nhau.",
+  "Mất phiếu thì hủy. Mất xác nhận thì gửi lại, và không trừ hai lần.",
+  B3("Mất phiếu của Hotel", mat_phieu, "Cờ drop_response làm mất đúng một câu trả lời. Coordinator không thấy phiếu nên hủy."),
+  B3("Mất thư xác nhận của Hotel", mat_ack2, "Lần này mất thư xác nhận sau khi đã commit. Coordinator gửi lại, Hotel không trừ thêm."),
+  ai=(S3,), code=[CHAOS + "arm", SRV + "create_app"], trich="simulate network timeouts or participant crashes mid-transaction")
+
+T("d10", "20", "10 khách đặt trong lúc Hotel sập",
+  "Ghép cả hai: nhiều khách cùng lúc và một server chết giữa chừng. Sau đó kiểm tra ba điều luôn phải đúng.",
+  "Dù hỗn loạn, hai kho vẫn khớp nhau và không còn khóa nào bị bỏ quên.",
+  B3("10 khách cùng đặt, tắt ngang Hotel", hon_loan1, "Mười khách đang đặt thì em tắt ngang Hotel. Khách tới lượt đúng lúc đó bị hủy. Em bật lại Hotel, nó phục vụ tiếp, và ai cũng có câu trả lời."),
+  B3("Kiểm tra ba điều luôn phải đúng", hon_loan2, "Em kiểm tra ba điều: không còn khóa sót, số bị trừ đúng bằng số khách đặt được, và hai kho commit đúng cùng những giao dịch."),
+  sao=True, ai=(S3,), code=["client_chaos/demo_scenarios.py::check_invariants", CLI + "run_concurrent"],
   trich="simulate network timeouts or participant crashes mid-transaction")

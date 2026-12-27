@@ -27,14 +27,17 @@ nav button[aria-selected=true]{color:#fff;border-color:#f2a900;background:#1f365
 header .r{display:flex;gap:8px;align-items:center;white-space:nowrap}
 header .r button{background:#2a4467;border:1px solid #47648b;color:#fff;border-radius:6px;padding:4px 11px;font-size:14px}
 header .r button[aria-pressed=true]{background:#f2a900;color:#14253b;border-color:#f2a900}
-main{flex:1;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr) 404px}
+main{--me:var(--s1);--meb:var(--s1b);--meh:#084a8c;flex:1;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr) 404px}
 main.one{grid-template-columns:minmax(0,1fr) 404px}
 main.wide{grid-template-columns:minmax(0,1fr)}
+.m-s2{--me:var(--s2);--meb:var(--s2b);--meh:#17603c}.m-s3{--me:var(--s3);--meb:var(--s3b);--meh:#7c3c00}
 main>*{min-height:0;overflow:auto}
 #list{background:#fff;border-right:1px solid var(--line);padding:10px 0 30px}
 #live{border-left:1px solid var(--line);background:#fff;padding:10px 12px 20px}
 #mid{padding:16px 20px 0;scroll-behavior:smooth}
 @media(min-width:1700px){body{font-size:18px}main{grid-template-columns:330px minmax(0,1fr) 540px}main.one{grid-template-columns:minmax(0,1fr) 540px}header h1{font-size:20px}}
+@media(max-width:1420px){header{gap:14px;padding:0 12px}nav button{padding:0 10px;font-size:15px}header .r button{padding:4px 9px}}
+@media(max-width:1180px){header h1{display:none}nav button{padding:0 8px;font-size:14px}}
 
 /* danh sách tình huống */
 .opt{display:flex;gap:8px;align-items:center;padding:4px 14px 10px;font-size:14px;color:var(--dim)}
@@ -43,7 +46,7 @@ main>*{min-height:0;overflow:auto}
 .g b{color:var(--ink);font-size:16px}
 .it{display:grid;grid-template-columns:22px 1fr;gap:6px;width:100%;text-align:left;background:none;border:0;border-left:4px solid transparent;padding:6px 10px 6px 10px;font-size:15px;line-height:1.35}
 .it:hover{background:#f3f6f9}
-.it[aria-current=true]{background:var(--s1b);border-color:var(--s1);font-weight:650}
+.it[aria-current=true]{background:var(--meb);border-color:var(--me);font-weight:650}
 .it i{font-style:normal;color:var(--warn)}
 .dot{width:19px;height:19px;border-radius:50%;border:2px solid #aeb8c4;display:inline-grid;place-items:center;font-size:12px;font-weight:800;line-height:1;flex:none;margin-top:1px;background:#fff}
 .dot.ok{background:var(--ok);border-color:var(--ok);color:#fff}
@@ -62,8 +65,8 @@ main>*{min-height:0;overflow:auto}
 .bar{position:sticky;top:-16px;z-index:5;background:var(--bg);display:flex;gap:9px;align-items:center;padding:12px 0;margin-top:4px;flex-wrap:wrap}
 .btn{background:#fff;border:1px solid #9aa6b4;border-radius:7px;padding:7px 14px;font-weight:600}
 .btn:hover:not(:disabled){background:#f3f6f9;border-color:#5d6b7c}
-.btn.main{background:var(--s1);border-color:var(--s1);color:#fff;padding:9px 18px}
-.btn.main:hover:not(:disabled){background:#084a8c}
+.btn.main{background:var(--me);border-color:var(--me);color:#fff;padding:9px 18px}
+.btn.main:hover:not(:disabled){background:var(--meh)}
 .btn:disabled{opacity:.5;cursor:default}
 .btn.sm{padding:4px 10px;font-size:14px}
 .btn.red{color:var(--bad);border-color:#dba5a1}
@@ -152,6 +155,7 @@ details>summary{cursor:pointer;color:var(--s1);font-weight:600;font-size:15px;pa
 .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:15px;padding:2px 11px 2px 5px;margin:2px 5px 2px 0;font-size:14.5px;text-align:left}
 .chip:hover{border-color:var(--s1);background:var(--s1b)}
 .chip .dot{width:16px;height:16px;font-size:10px;margin:0}
+.who2{display:grid;grid-template-columns:104px 1fr;gap:8px;align-items:start}.who2+.who2{margin-top:7px;padding-top:7px;border-top:1px solid var(--line2)}.who2 .ai{border:0;margin:4px 0 0;padding:2px 8px;justify-self:start;white-space:nowrap}.All{background:#e8ecf1;color:var(--ink)}
 .dim{color:var(--dim)}.sml{font-size:14.5px}
 .flow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .flow>div{background:#fff;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:7px 14px}
@@ -199,13 +203,14 @@ const TX=s=>H(s).replace(/Tx_([0-9a-f]{6})[0-9a-f]{26}/g,(m,a)=>`<span title="${
 /* JSON một dòng, có khoảng trắng cho dễ đọc */
 const J=o=>TX(JSON.stringify(o,null,1).replace(/\n\s*/g," "));
 const VN={COORD:"Coordinator",AIRLINE:"Airline",HOTEL:"Hotel",SYSTEM:"Hệ thống"};
-const TABS=[["tq","Thang điểm"],["s1","Student 1"],["all","Cả Track B"],["tay","Tự thao tác"],["test","Kiểm thử tự động"],["bc","Báo cáo"]];
+const TABS=[["tq","Thang điểm"],["s1","Student 1"],["s2","Student 2"],["s3","Student 3"],["all","Cả Track B"],["tay","Tự thao tác"],["test","Kiểm thử tự động"],["bc","Báo cáo"]];
 const NGHIA={START_2PC:"Mở giao dịch",WAIT:"Đang hỏi phiếu, chưa có quyết định",VOTE_COMMIT:"Đồng ý, đã giữ chỗ",VOTE_ABORT:"Từ chối",GLOBAL_COMMIT:"Quyết định: đặt cả hai",GLOBAL_ABORT:"Quyết định: hủy cả hai",TX_COMPLETE:"Hai bên đã xác nhận xong"};
-let META,S=null,tag="",tab="tq",sid={s1:"b1",all:"a1"},noi=false,ngan=false,openDet={},codeCache={},docSel="report",lastStep=null,xemCu="",fails=0;
-try{const h=JSON.parse(sessionStorage.demo||"{}");tab=h.tab||tab;sid=h.sid||sid;ngan=!!h.ngan}catch{}
+let META,S=null,tag="",tab="tq",sid={s1:"b1",s2:"c1",s3:"d1",all:"a1"},noi=false,ngan=false,openDet={},codeCache={},docSel="report",lastStep=null,xemCu="",fails=0;
+try{const h=JSON.parse(sessionStorage.demo||"{}");tab=h.tab||tab;sid={...sid,...h.sid};ngan=!!h.ngan}catch{}
 const save=()=>{try{sessionStorage.demo=JSON.stringify({tab,sid,ngan})}catch{}};
 const scen=id=>META.scen.find(s=>s.id===id);
-const cur=()=>tab==="s1"||tab==="all"?sid[tab]:tab==="tay"?"*manual":tab==="test"?"*test":"";
+const SC=["s1","s2","s3","all"],isSc=()=>SC.includes(tab);   /* các tab có danh sách tình huống */
+const cur=()=>isSc()?sid[tab]:tab==="tay"?"*manual":tab==="test"?"*test":"";
 
 async function post(p,b={}){
   try{const r=await fetch(p,{method:"POST",headers:{"X-Demo":"1"},body:JSON.stringify(b)});const j=await r.json();tick(true);return j.ok}catch{return false}
@@ -262,9 +267,9 @@ function item(e){
 
 /* ------------------------------------------------ các tab */
 const dot=st=>`<span class="dot ${st||""}">${st==="ok"?"✓":st==="fail"?"!":""}</span>`;
-function drawNav(){put($("#nav"),TABS.map(([k,t])=>`<button role="tab" aria-selected="${k===tab}" data-tab="${k}">${t}</button>`).join(""))}
+function drawNav(){put($("#nav"),TABS.filter(([k])=>!SC.includes(k)||scen(sid[k])).map(([k,t])=>`<button role="tab" aria-selected="${k===tab}" data-tab="${k}">${t}</button>`).join(""))}
 function drawList(){
-  const on=tab==="s1"||tab==="all";$("#list").style.display=on?"":"none";if(!on)return;
+  const on=isSc();$("#list").style.display=on?"":"none";if(!on)return;
   const all=META.scen.filter(s=>s.tab===tab&&(!ngan||s.sao||s.id===sid[tab]));
   put($("#list"),`<label class="opt"><input type="checkbox" id="ngan" ${ngan?"checked":""}>Chỉ hiện phần chính ★</label>`+META.nhom.map(g=>{
     const it=all.filter(s=>s.nhom===g.id);
@@ -304,7 +309,7 @@ function codeHtml(ref){
   return `<div class="cap" style="margin-top:8px">${H(c.file)}, dòng ${c.first} đến ${c.first+c.lines.length-1}</div><div class="src">${c.lines.map((l,i)=>`<div><i>${c.first+i}</i>${H(l)}</div>`).join("")}</div>`;
 }
 function drawLive(){
-  const on=tab==="s1"||tab==="all"||tab==="tay";$("#live").style.display=on?"":"none";if(!on)return;
+  const on=isSc()||tab==="tay";$("#live").style.display=on?"":"none";if(!on)return;
   if(!$("#sv"))$("#live").innerHTML='<div class="cap">Ba server đang chạy thật</div><div id="sv"></div><div class="cap">Màn hình của cả ba server</div><div class="con" id="con"></div>';
   const v=S.live;
   put($("#sv"),["COORD","AIRLINE","HOTEL"].map(n=>{const s=v.srv[n],rows=v.logs[n].slice(n==="COORD"?-5:-3);
@@ -322,8 +327,8 @@ function drawTq(){
   <div class="flow"><div style="--c:var(--s3)"><b>Khách hàng</b><span class="sml dim">Student 3: gửi yêu cầu, gây lỗi</span></div>→<div style="--c:var(--s1)"><b>Coordinator :8000</b><span class="sml dim">Student 1: hỏi phiếu, quyết định, ghi sổ</span></div>→<div style="--c:var(--s2)"><b>Airline :8001 và Hotel :8002</b><span class="sml dim">Student 2: hai kho độc lập</span></div></div>
   <h2 class="n">Thang điểm và phần chứng minh</h2><p class="dim sml">Nguồn: Lecture 05, slide 54. Bấm vào một tình huống để mở. Dấu ✓ nghĩa là đã chạy đạt trong lần mở demo này (${done}/${META.scen.length}).</p>
   <div class="bar" style="position:static;padding-bottom:0"><button class="btn main" data-act="suiteall" ${b?"disabled":""}>${b&&b.kind==="suite"?`Đang chạy thử ${b.n}/${b.total}…`:"Chạy thử toàn bộ "+META.scen.length+" tình huống"}</button>${b&&b.kind==="suite"?'<button class="btn red" data-act="stop">Dừng</button>':""}</div>
-  <table class="tb"><tr><th>Điểm</th><th style="width:23%">Tiêu chí</th><th>Riêng Student 1</th><th>Cả Track B</th></tr>
-  ${META.nhom.map(g=>`<tr><td class="pc">${g.diem}</td><td><b>${g.ten}</b><br><span class="dim sml">${g.goc}</span></td>${g.id==="10"?`<td colspan=2><button class="chip" data-tab="bc" style="padding-left:11px">Báo cáo 2 trang, mẫu in ra, README, tài liệu API</button><button class="chip" data-tab="test" style="padding-left:11px">Kiểm thử tự động</button></td>`:`<td>${chips(by("s1",g.id))}</td><td>${chips(by("all",g.id))}</td>`}</tr>`).join("")}</table>
+  <table class="tb"><tr><th>Điểm</th><th style="width:23%">Tiêu chí</th><th>Tình huống chứng minh</th></tr>
+  ${META.nhom.map(g=>`<tr><td class="pc">${g.diem}</td><td><b>${g.ten}</b><br><span class="dim sml">${g.goc}</span></td>${g.id==="10"?`<td><button class="chip" data-tab="bc" style="padding-left:11px">Báo cáo 2 trang, mẫu in ra, README, tài liệu API</button><button class="chip" data-tab="test" style="padding-left:11px">Kiểm thử tự động</button></td>`:`<td>${SC.map(t=>[t,by(t,g.id)]).filter(x=>x[1].length).map(([t,ids])=>`<div class="who2"><button class="ai ${t[0].toUpperCase()+t.slice(1)}" data-tab="${t}">${TABS.find(x=>x[0]===t)[1]}</button><div>${chips(ids)}</div></div>`).join("")}</td>`}</tr>`).join("")}</table>
   <h2 class="n">Từng câu của đề bài</h2>
   <table class="tb"><tr><th>Phần</th><th style="width:46%">Yêu cầu</th><th>Xem ở</th></tr>${META.yeucau.map(y=>`<tr><td><span class="ai ${y.ai.startsWith("S")?"S"+y.ai.slice(-1):""}" ${y.ai.startsWith("S")?"":'style="background:#e8ecf1"'}>${y.ai}</span></td><td>${H(y.nghia)}<br><i class="dim sml">“${H(y.goc)}”</i></td><td>${chips(y.ids)}</td></tr>`).join("")}</table>
   <p class="dim sml" style="margin-top:18px">Đồ án: <code>${H(META.repo)}</code><br>Dữ liệu demo để riêng ở: <code>${H(S.live.storage)}</code></p></div>`);
@@ -347,10 +352,10 @@ function drawTay(){
 }
 function drawTest(){
   const t=S.test||{out:[],cases:[]},b=S.busy,ok=t.cases.filter(c=>c.ok).length;
-  const want={s1:30,all:43,scen:10}[t.kind];
+  const want={s1:30,s2:13,all:43,scen:10}[t.kind];
   const a=$("#tcon"),end=!a||a.scrollHeight-a.scrollTop-a.clientHeight<40;
   if(put($("#mid"),`<div class="pg" style="padding-top:4px"><h2>Kiểm thử tự động</h2><p>Chạy đúng bộ kiểm thử có sẵn trong đồ án, kết quả hiện ra từng dòng.</p>
-  <div class="bar" style="position:static"><button class="btn" data-test="s1" ${b?"disabled":""}>Kiểm thử của Student 1</button><button class="btn" data-test="all" ${b?"disabled":""}>Toàn bộ kiểm thử (pytest)</button><button class="btn" data-test="scen" ${b?"disabled":""}>10 kịch bản lỗi của Student 3 (khoảng 2 phút)</button>${b&&b.kind==="test"?'<button class="btn red" data-act="stop">Dừng</button>':""}</div>
+  <div class="bar" style="position:static"><button class="btn" data-test="s1" ${b?"disabled":""}>Kiểm thử của Student 1</button><button class="btn" data-test="s2" ${b?"disabled":""}>Kiểm thử của Student 2</button><button class="btn" data-test="all" ${b?"disabled":""}>Toàn bộ kiểm thử (pytest)</button><button class="btn" data-test="scen" ${b?"disabled":""}>10 kịch bản của Student 3 (khoảng 2 phút)</button>${b&&b.kind==="test"?'<button class="btn red" data-act="stop">Dừng</button>':""}</div>
   ${t.kind?`<div class="box"><div class="big" style="color:var(--${t.wait?"s1":t.code===0?"ok":"bad"})">${t.wait?`Đang chạy: ${ok} đạt`:t.code===0?`Đạt ${ok}/${t.cases.length}`:`Chưa đạt hoặc đã dừng: ${ok} đạt, ${t.cases.length-ok} không đạt`} <span class="dim sml">${t.secs??0} giây</span></div>
   <p>${H(t.title)}</p><div class="cases">${t.cases.map(c=>`<div>${dot(c.ok?"ok":"fail")}<span class="${t.kind==="scen"?"":"mono"}">${H(c.name)}</span></div>`).join("")}</div></div>
   <div class="tcon" id="tcon"><span style="color:#9fc6f2">&gt; ${H(t.cmd)}</span>\n${t.out.slice(-600).map(TX).join("\n")}</div>`:""}</div>`)&&end&&$("#tcon"))$("#tcon").scrollTop=1e9;
@@ -367,9 +372,9 @@ function drawBc(){
 /* ------------------------------------------------ vòng lặp */
 function draw(){
   if(!S||!META)return;
-  drawNav();$("#main").className=tab==="s1"||tab==="all"?"":tab==="tay"?"one":"wide";
+  drawNav();$("#main").className=isSc()?"m-"+tab:tab==="tay"?"one":"wide";
   drawList();drawLive();
-  ({tq:drawTq,s1:drawScen,all:drawScen,tay:drawTay,test:drawTest,bc:drawBc})[tab]();
+  (isSc()?drawScen:{tq:drawTq,tay:drawTay,test:drawTest,bc:drawBc}[tab])();
   $("#bNoi").setAttribute("aria-pressed",noi);
   const p=S.problem,bad=Object.entries(S.live.srv).filter(([,s])=>s.bad).map(([n])=>VN[n]);
   const msg=p?`Cổng ${p.port} đang bị ${p.who} chiếm. Đóng chương trình đó rồi bấm Thử lại.`:bad.length&&!S.busy?`${bad.join(", ")} tự tắt ngoài ý muốn. Thường là do phần mềm diệt virus giữ file. Bấm Thử lại.`:S.note||"";
@@ -414,9 +419,9 @@ document.addEventListener("toggle",e=>{const k=e.target.dataset&&e.target.datase
 document.addEventListener("keydown",e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   if(e.key==="n"||e.key==="N"){noi=!noi;draw()}
-  if(e.key==="ArrowRight"&&(tab==="s1"||tab==="all")){const b=$(".bar .btn.main");if(b&&!b.disabled&&!b.textContent.startsWith("↺")){e.preventDefault();b.click()}}
+  if(e.key==="ArrowRight"&&isSc()){const b=$(".bar .btn.main");if(b&&!b.disabled&&!b.textContent.startsWith("↺")){e.preventDefault();b.click()}}
 });
-fetch("/api/meta").then(r=>r.json()).then(m=>{META=m;["s1","all"].forEach(t=>{if(!scen(sid[t]))sid[t]=META.scen.find(s=>s.tab===t).id});tick()});
+fetch("/api/meta").then(r=>r.json()).then(m=>{META=m;SC.forEach(t=>{if(!scen(sid[t]))sid[t]=(META.scen.find(s=>s.tab===t)||{}).id});if(isSc()&&!sid[tab])tab="tq";tick()});
 </script>
 </body>
 </html>

@@ -237,8 +237,9 @@ class Machine:
                 if code == 200 and body.get("status") == "READY":
                     srv.ready, srv.why = True, ""
                     break
-                if time.monotonic() > end:
-                    raise StepError("%s chưa sẵn sàng sau %d giây." % (VN[name], timeout))
+                if srv.last_error or time.monotonic() > end:      # đã báo lỗi thì chờ thêm cũng vô ích
+                    time.sleep(0.1)
+                    raise StepError("%s chưa sẵn sàng để nhận việc. %s" % (VN[name], srv.last_error))
                 time.sleep(0.05)
 
     def kill(self, name, why="Đã bị tắt ngang"):
@@ -688,6 +689,8 @@ class Boss:
         if any(s.proc is not None and not s.alive and not s.may_die for s in M.srv.values()):
             return "một server bị chương trình khác trên máy làm tắt"
         slow = max([e.get("ms") or 0 for e in item["out"] if e["k"] == "call"] + [0])
+        if any(e["k"] == "check" and "chưa sẵn sàng để nhận việc" in str(e["text"]) for e in item["out"]):
+            return "một server không khởi động xong"
         late = any("Vote timeout" in c["line"] for c in item["lines"]) and not BY_ID[sid]["quahan"]
         if slow > 7500 or late or any("quá" in str(e.get("text")) and "giây." in str(e.get("text"))
                                       for e in item["out"] if e["k"] == "check" and not e["ok"]):
@@ -810,6 +813,9 @@ class Boss:
         if kind == "s1":
             args = base + ["tests/test_coord_mock.py", "tests/test_coord_integration.py"]
             title, shown = "Kiểm thử của Student 1", "python -m pytest -v tests/test_coord_mock.py tests/test_coord_integration.py"
+        elif kind == "s2":
+            args = base + ["tests/test_rm_standalone.py", "tests/test_rm_workbench.py"]
+            title, shown = "Kiểm thử của Student 2", "python -m pytest -v tests/test_rm_standalone.py tests/test_rm_workbench.py"
         elif kind == "all":
             args, title, shown = base, "Toàn bộ kiểm thử của đồ án", "python -m pytest -v"
         else:
@@ -820,7 +826,7 @@ class Boss:
                     "from client_chaos import demo_scenarios as d\nsys.exit(0 if d.run(list(d.SCENARIOS)) else 1)", str(box)]
             title, shown = "10 kịch bản lỗi tự động của Student 3", "python -m client_chaos.demo_scenarios"
         self.test = dict(kind=kind, wait=True, out=[], cases=[], code=None, secs=None, title=title, cmd=shown)
-        began = time.monotonic()
+        began, num, why = time.monotonic(), "", {}
         proc = self.test_proc = M.popen(args)
         for line in iter(proc.stdout.readline, ""):
             line = line.rstrip()
@@ -828,8 +834,13 @@ class Boss:
             self.test["secs"] = round(time.monotonic() - began)
             if m := re.match(r"^(tests\S+)::(\S.*?) (PASSED|FAILED|ERROR|SKIPPED)", line):
                 self.test["cases"].append(dict(name=m[2], group=m[1], ok=m[3] == "PASSED"))
-            elif m := re.match(r"^\[SYSTEM\] (PASS|FAIL)  (\d+\. .*)", line):
-                self.test["cases"].append(dict(name=m[2], group="kịch bản", ok=m[1] == "PASS"))
+            elif m := re.match(r"^\[SYSTEM\] KỊCH BẢN (\d+):", line):
+                num = m[1]
+            elif m := re.match(r"^\[SYSTEM\]   FAIL: (.*)", line):
+                why[num] = m[1]
+            elif m := re.match(r"^\[SYSTEM\] (PASS|FAIL)  ((\d+)\. .*)", line):
+                self.test["cases"].append(dict(name=m[2] + (". Lý do hỏng: " + why[m[3]] if m[3] in why else ""),
+                                               group="kịch bản", ok=m[1] == "PASS"))
         self.test["code"] = proc.wait(30)
         self.test["secs"] = round(time.monotonic() - began)
         self.test["wait"] = False
@@ -876,7 +887,7 @@ def snapshot(sid):
     tx = None
     if BOSS.busy is None or BOSS.busy.get("kind") != "test":
         tx = BOSS.bags.get(BOSS.current, {}).get("tx") if BOSS.current else None
-        if tx and not M.rows("COORD", tx):
+        if tx and not any(M.rows(n, tx) for n in ALL):
             tx = None
     out = dict(busy=BOSS.busy, note=BOSS.note, problem=M.problem, clean=M.clean, live=M.view(tx), current=BOSS.current,
                sum={k: v["st"] for k, v in BOSS.res.items()}, con=list(M.console)[-60:])
@@ -987,7 +998,7 @@ class Web(BaseHTTPRequestHandler):
             ids = [s for s in req["ids"] if s in BY_ID]
             return BOSS.run("suite", lambda: BOSS.suite(ids), n=0, total=len(ids))
         if path == "/api/test":
-            if req["kind"] not in ("s1", "all", "scen"):
+            if req["kind"] not in ("s1", "s2", "all", "scen"):
                 raise ValueError("Không có bài kiểm thử này")
             return BOSS.run("test", lambda: BOSS.run_test(req["kind"]))
         if path == "/api/manual":
