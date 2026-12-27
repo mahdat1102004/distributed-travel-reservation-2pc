@@ -93,8 +93,8 @@ distributed-travel-2pc/
 ├── client_chaos/                    (Student 3 – client, chaos, supervisor, report lead)
 │   ├── rpc_client.py                (concurrent bookings with UUID idempotency tokens)
 │   ├── chaos_injector.py            (RM and Coordinator fault injection)
-│   ├── supervisor.py                (module: start/kill/restart/wait_ready + light CLI)
-│   ├── demo_scenarios.py            (runs all 6 scenarios with automatic assertions)
+│   ├── supervisor.py                (module: start/kill/restart/wait_ready; CLI: `up`)
+│   ├── demo_scenarios.py            (10 automated runs with assertions; see section 8)
 │   └── dashboard/index.html         (single three-tab dashboard; Student 2 RM tab is standalone; see 8.1)
 ├── storage/                         (runtime files, git-ignored / file runtime, không commit)
 ├── tests/                           (standalone mock tests per module)
@@ -105,7 +105,7 @@ distributed-travel-2pc/
 |---|---|---|
 | Student 1 | Coordinator | `begin_transaction` / `end_transaction` / `abort_transaction`, 2PC coordinator, coordinator WAL, recovery, idempotent `/book`, decision retry, `/health`, Coordinator chaos hooks. **VI:** các hàm nguyên thủy giao dịch, coordinator 2PC, WAL, phục hồi, `/book` idempotent, gửi lại quyết định, chaos của Coordinator |
 | Student 2 | Resource Managers | Locks, tentative writes, WAL with LSN, REDO, two-phase recovery, RM chaos hooks, standalone demo tools, and the Resource Managers tab in the shared dashboard. **VI:** khóa, ghi tạm, WAL có LSN, REDO, phục hồi 2 pha, chaos của RM, công cụ demo độc lập và tab Resource Managers trong dashboard chung |
-| Student 3 | Client / Chaos / Supervisor | Concurrent client, fault injection, process supervisor, scenario runner, design report lead, dashboard. **VI:** client đồng thời, chèn lỗi, supervisor, chạy kịch bản, dashboard, phụ trách báo cáo |
+| Student 3 | Client / Chaos / Supervisor | Concurrent client, fault injection, process supervisor, scenario runner, design report lead. **VI:** client đồng thời, chèn lỗi, supervisor, chạy kịch bản, phụ trách báo cáo |
 
 ---
 
@@ -265,7 +265,8 @@ docker compose up --build -d          # build and start all services / build và
 docker compose ps                     # wait until all show "healthy" / chờ đến khi đều "healthy"
 docker compose logs -f coordinator airline hotel   # live 2PC trace / trace 2PC trực tiếp
 
-python -m client_chaos.demo_scenarios --docker     # run all scenarios from the host / chạy kịch bản từ máy host
+python -m client_chaos.rpc_client --n 5 --flight VJ456              # concurrent bookings from the host / đặt đồng thời từ máy host
+python -m client_chaos.chaos_injector HOTEL crash_after_vote_log    # arm a fault / bật lỗi
 
 docker compose kill hotel             # manual crash / sập thủ công
 docker compose start hotel            # restart, triggers WAL recovery / khởi động lại, kích hoạt phục hồi WAL
@@ -274,7 +275,7 @@ docker compose down                   # stop, keep data / dừng, giữ dữ li�
 docker compose down -v                # stop and wipe all volumes (full reset) / dừng và xóa toàn bộ dữ liệu
 ```
 
-The scenarios run on the **host** and talk to the published ports `8000`–`8002`; they cannot run inside a container because they need the Docker CLI to kill and restart services. / Các kịch bản chạy trên **host** và gọi qua các cổng đã publish `8000`–`8002`; không chạy được trong container vì cần Docker CLI để kill và restart service.
+The client and the chaos injector only use HTTP, so they also work against the containers through the published ports `8000`–`8002`. `demo_scenarios.py` manages **local processes** only: stop the containers before running it, because it needs the same ports. / Client và công cụ chèn lỗi chỉ dùng HTTP nên chạy được với container qua các cổng đã publish `8000`–`8002`. `demo_scenarios.py` chỉ quản lý **tiến trình cục bộ**: hãy dừng container trước khi chạy vì nó dùng cùng các cổng đó.
 
 ---
 
@@ -478,17 +479,17 @@ A repeated `/book` with the same `idempotency_token` returns the stored outcome 
 
 ### 7.3 Supervisor (Student 3)
 
-Decision: `client_chaos/supervisor.py` is a **Python module** with the functions `start(name)`, `kill(name)`, `restart(name)` and `wait_ready(name, timeout)`, imported directly by `demo_scenarios.py`. It manages `AIRLINE`, `HOTEL` and the Coordinator (for Scenario 6); `wait_ready` polls `GET /health` until it succeeds. A light CLI wrapper is provided for manual use, for example `python -m client_chaos.supervisor restart HOTEL`. **No separate HTTP server on `:9000` is built.**
-**VI:** Chốt: `client_chaos/supervisor.py` là một **module Python** có các hàm `start(name)`, `kill(name)`, `restart(name)`, `wait_ready(name, timeout)` để `demo_scenarios.py` import gọi trực tiếp. Module quản lý `AIRLINE`, `HOTEL` và Coordinator (cho Scenario 6); `wait_ready` poll `GET /health` đến khi thành công. Có thêm giao diện CLI nhẹ để chạy tay, ví dụ `python -m client_chaos.supervisor restart HOTEL`. **Không dựng thêm HTTP server ở cổng `:9000`.**
+Decision: `client_chaos/supervisor.py` is a **Python module** with the functions `start(name)`, `kill(name)`, `restart(name)` and `wait_ready(name, timeout)`, imported directly by `demo_scenarios.py`. It manages `AIRLINE`, `HOTEL` and the Coordinator (for Scenario 6); `wait_ready` polls `GET /health` until it succeeds. `start` refuses to run when the port is already taken. For manual use, `python -m client_chaos.supervisor up` starts all three services until Ctrl+C (add `--fresh` to reset `storage/`); without arguments it walks through killing and restarting Hotel. **No separate HTTP server on `:9000` is built.**
+**VI:** Chốt: `client_chaos/supervisor.py` là một **module Python** có các hàm `start(name)`, `kill(name)`, `restart(name)`, `wait_ready(name, timeout)` để `demo_scenarios.py` import gọi trực tiếp. Module quản lý `AIRLINE`, `HOTEL` và Coordinator (cho Scenario 6); `wait_ready` poll `GET /health` đến khi thành công. `start` báo lỗi nếu cổng đang bị chiếm. Khi chạy tay, `python -m client_chaos.supervisor up` bật cả ba service đến khi Ctrl+C (thêm `--fresh` để xóa `storage/`); không có tham số thì chạy từng bước giết và bật lại Hotel. **Không dựng thêm HTTP server ở cổng `:9000`.**
 
-**Docker mode / Chế độ Docker:** with `--docker` (on `demo_scenarios` and on the supervisor CLI) the same four functions call `docker compose` instead of spawning local processes: `kill(name)` runs `docker compose kill <service>`, `start(name)` runs `docker compose start <service>`, `restart(name)` is kill then start, and `wait_ready` polls the published `localhost` port. Service names are `coordinator`, `airline`, `hotel`. / Với `--docker` (ở `demo_scenarios` và CLI của supervisor), bốn hàm trên gọi `docker compose` thay vì tạo tiến trình cục bộ: `kill(name)` chạy `docker compose kill <service>`, `start(name)` chạy `docker compose start <service>`, `restart(name)` là kill rồi start, `wait_ready` poll cổng `localhost` đã publish. Tên service là `coordinator`, `airline`, `hotel`.
+**Scope / Phạm vi:** the supervisor manages local processes, not containers. With Docker, use `docker compose kill <service>` and `docker compose start <service>` (section 5.1). / Supervisor quản lý tiến trình cục bộ, không quản lý container. Với Docker, dùng `docker compose kill <service>` và `docker compose start <service>` (mục 5.1).
 
 ---
 
 ## 8. Verification Scenarios / Các kịch bản kiểm thử
 
-`python -m client_chaos.demo_scenarios` runs all six scenarios. Each prints its trace and ends with **automatic assertions** (expected inventory, no leftover locks, expected final decision).
-**VI:** Chạy cả sáu kịch bản; mỗi kịch bản in trace và kết thúc bằng **assertion tự động** (tồn kho kỳ vọng, không còn khóa, quyết định cuối đúng).
+The table below lists the six team scenarios. `python -m client_chaos.demo_scenarios` covers them with **ten automated runs**; each starts from fresh seed data, prints its trace and ends with **automatic assertions** (expected inventory, no leftover locks, same outcome on both RMs). Pass run numbers to select some, for example `python -m client_chaos.demo_scenarios 7 8`.
+**VI:** Bảng dưới là sáu kịch bản chung của nhóm. `python -m client_chaos.demo_scenarios` kiểm tra chúng bằng **mười lượt chạy tự động**; mỗi lượt bắt đầu từ dữ liệu seed, in trace và kết thúc bằng **assertion tự động** (tồn kho kỳ vọng, không còn khóa, hai RM cùng kết quả). Thêm số để chọn lượt chạy, ví dụ `python -m client_chaos.demo_scenarios 7 8`.
 
 | # | Scenario / Kịch bản | What it proves / Chứng minh điều gì |
 |---|---|---|
@@ -499,6 +500,23 @@ Decision: `client_chaos/supervisor.py` is a **Python module** with the functions
 | 5 | **Crash after `GLOBAL_COMMIT` log:** Hotel crashes (`crash_after_commit_log`); restart detects `lsn > applied_lsn` and replays | LSN REDO, idempotent recovery / REDO theo LSN |
 | 6 | **Coordinator crash and 2PC blocking (Sec. 8.5):** triggered with `crash_after_decision_log` (run again with `crash_after_votes_collected` for the abort branch); RMs keep locks and reject conflicting bookings until the Coordinator restarts, recovers from `coord_wal.log` and re-broadcasts the decision | Blocking nature of 2PC / Bản chất chặn của 2PC |
 | ★ | **Retry / idempotency** (inside 1 and 6): same `idempotency_token`, or a re-sent `/commit`, never double-deducts | Idempotency / Tính idempotent |
+
+**Automated runs in `demo_scenarios.py` / Các lượt chạy tự động:**
+
+| Run / Lượt | Injected fault / Lỗi được chèn | Expected result / Kết quả | Scenario above / Kịch bản ở trên |
+|---|---|---|---|
+| 1 | None; same token sent again / Không có; gửi lại cùng token | `COMMITTED`, deducted once / trừ một lần | 1, ★ |
+| 2 | `SOLD_OUT_999` | `ABORTED`, Airline rolls back / hoàn tác | 2 |
+| 3 | Five clients, one seat / Năm khách, một ghế | 1 `COMMITTED`, 4 `ABORTED` | 3 |
+| 4 | Hotel `crash_before_vote` (`INIT`) | `ABORTED` | – |
+| 5 | Hotel `crash_after_vote_log` (`READY`) | `ABORTED`, lock recovered then released / khôi phục rồi nhả khóa | 4 |
+| 6 | Hotel `crash_after_commit_log` | `COMMITTED`, REDO once / một lần | 5 |
+| 7 | Coordinator `crash_after_votes_collected` | RMs block, then `ABORTED` / RM bị chặn rồi abort | 6, ★ |
+| 8 | Coordinator `crash_after_decision_log` | RMs block, then `COMMITTED` / RM bị chặn rồi commit | 6, ★ |
+| 9 | Coordinator `delay_ms`, client times out / client quá hạn | Same token: 1 booking; new token per retry: several / Cùng token: 1 vé; đổi token: nhiều vé | ★ |
+| 10 | Hotel `delay_ms` above `COORDINATOR_TIMEOUT` / lớn hơn hạn chờ | `ABORTED`, late vote has no effect / phiếu trễ vô hiệu | – |
+
+`crash_after_vote_reply` is not part of the automated runs: Hotel exits about 50 ms after replying, so the commit may already be finished. Arm it by hand with `python -m client_chaos.chaos_injector HOTEL crash_after_vote_reply`. / `crash_after_vote_reply` không nằm trong các lượt tự động: Hotel tắt khoảng 50 ms sau khi trả phiếu nên commit có thể đã xong. Bật tay bằng lệnh trên.
 
 ### Expected trace format / Định dạng trace mẫu (Lecture 05)
 
@@ -596,7 +614,7 @@ python -m pytest tests/
 | Booking aborts with `Lock Conflict` | Another tx holds the resource, including one stuck in `READY` / Có giao dịch khác giữ tài nguyên, kể cả giao dịch kẹt ở `READY` |
 | Unexpected aborts when delay is injected | `delay_ms` is not below `coordinator_timeout` |
 | RM crashes again after restart / RM sập lại sau khi restart | Chaos flags must not persist; keep them in RAM only / Cờ chaos không được lưu bền |
-| Port already in use / Cổng đang bị chiếm | Stale RM process: kill it via the Supervisor or `kill -9` / Tiến trình RM cũ còn sống |
+| Port already in use / Cổng đang bị chiếm | Another process holds the port: stop it with Ctrl+C or end it by PID / Tiến trình khác đang giữ cổng: nhấn Ctrl+C hoặc tắt theo PID |
 | Coordinator reuses `Tx_101` after restart | Counter not restored from `coord_wal.log` (see 6.4) / Bộ đếm chưa khôi phục từ WAL |
 | Docker: host can reach `localhost:8001` but services cannot reach each other | A URL still says `localhost`; inside Docker use `http://airline:8001`, `http://hotel:8002`, `http://coordinator:8000` / URL vẫn là `localhost`; trong Docker phải dùng tên service |
 | Docker: "connection refused" from the host even though the container runs | Server bound to `127.0.0.1`; set `BIND_HOST=0.0.0.0` / Server chỉ lắng nghe `127.0.0.1`; đặt `BIND_HOST=0.0.0.0` |

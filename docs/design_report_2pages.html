@@ -62,6 +62,7 @@ svg{display:block;width:100%}svg text{font-family:"Segoe UI",Arial,sans-serif;fi
 <tr><td>6</td><td>Coordinator sập trước hoặc sau khi ghi quyết định</td><td>Hai RM giữ khóa và từ chối yêu cầu khác. Sau khi chạy lại: abort nếu chưa ghi, commit nếu đã ghi</td></tr>
 <tr><td>+</td><td>Đóng băng container Hotel (mô phỏng timeout)</td><td>Hết 5 giây thì abort, Airline nhả khóa</td></tr></table>
 <p>Bộ kiểm thử tự động có 43 ca, đạt toàn bộ trên Linux (container, Python 3.11) và Windows (Python 3.14). Trong đó có ca gửi đồng thời 30 yêu cầu khi còn 3 phòng: đúng 3 commit và 27 abort.</p>
+<p><b>Client và công cụ chèn lỗi.</b> <code>client_chaos/demo_scenarios.py</code> tự bật, giết và khởi động lại ba tiến trình, rồi chạy 10 lượt kiểm tra phủ các tình huống trên. Ngoài ra còn có: Hotel sập trước khi bỏ phiếu, Hotel trả phiếu quá hạn 5 giây (đều abort) và client bị timeout. Khi client gửi lại cùng token, chỉ một vé bị trừ; bản đối chứng đổi token mỗi lần gửi thì trừ ba vé. Sau mỗi lượt, script kiểm tra ba điều: không còn khóa, tồn kho đúng, hai RM cùng kết quả. Cả 10 lượt đạt trên Linux và Windows.</p>
 
 <h2>6. Lựa chọn thiết kế và giới hạn</h2>
 <ul>
@@ -76,5 +77,5 @@ svg{display:block;width:100%}svg text{font-family:"Segoe UI",Arial,sans-serif;fi
 <table><tr><th style="width:15%">Thành viên</th><th>Module</th><th style="width:37%">Trạng thái trong phiên bản này</th></tr>
 <tr><td>Student 1</td><td>TP Monitor, 2PC Coordinator, WAL và phục hồi (<code>coordinator/</code>)</td><td>Hoàn thành</td></tr>
 <tr><td>Student 2</td><td>Airline và Hotel RM (<code>resource_managers/</code>, <code>rm_tools/</code>)</td><td>Hoàn thành</td></tr>
-<tr><td>Student 3</td><td>Client đồng thời, công cụ chèn lỗi (<code>client_chaos/</code>)</td><td>Chưa tích hợp. Mục 5 dùng API chaos có sẵn và lệnh Docker</td></tr></table>
+<tr><td>Student 3</td><td>Client đồng thời, idempotency token, công cụ chèn lỗi, kịch bản kiểm thử (<code>client_chaos/</code>)</td><td>Hoàn thành</td></tr></table>
 </body></html>
